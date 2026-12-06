@@ -29,6 +29,7 @@ class AppLocalizations extends ChangeNotifier {
     'ko': '한국어',
     'en': 'English',
     'es': 'Español',
+    'pt': 'Português (Brasil)',
     'ru': 'Русский',
     'ar': 'العربية',
   };

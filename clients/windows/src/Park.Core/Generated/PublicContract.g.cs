@@ -32,6 +32,7 @@ public static class PublicContract
         new("ko", "한국어", "ko"),
         new("en", "English", "en"),
         new("es", "Español", "es"),
+        new("pt", "Português (Brasil)", "pt"),
         new("ru", "Русский", "ru"),
         new("ar", "العربية", "ar"),
     ];

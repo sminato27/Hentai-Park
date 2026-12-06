@@ -3,7 +3,7 @@ import {randomBytes} from 'node:crypto';
 import {setImmediate as yieldTurn} from 'node:timers/promises';
 import {contentError,contentObject,contentText} from './content-model.js';
 export type WorldbookTermPack={schema:2;type:'worldbook-terms';locale:string;version:string;terms:Record<string,{translation:string;aliases:string[]}>};
-const locales=['zh-Hans','zh-Hant','en','ja','ko','es','ru','ar'];
+const locales=['zh-Hans','zh-Hant','en','ja','ko','es','pt','ru','ar'];
 export function validateWorldbookTermPack(input:unknown,expectedLocale?:string):WorldbookTermPack{
  const row=contentObject(input);if(Buffer.byteLength(JSON.stringify(row))>8*1024*1024||row.schema!==2||row.type!=='worldbook-terms'||!locales.includes(String(row.locale))||expectedLocale!==undefined&&row.locale!==expectedLocale||typeof row.version!=='string'||!/^\d+\.\d+\.\d+(?:[-+][\w.-]+)?$/.test(row.version))throw contentError('BAD_REQUEST',400);
  const raw=contentObject(row.terms),entries=Object.entries(raw),terms:WorldbookTermPack['terms']=Object.create(null),seen=new Set<string>();if(!entries.length||entries.length>100000)throw contentError('BAD_REQUEST',400);

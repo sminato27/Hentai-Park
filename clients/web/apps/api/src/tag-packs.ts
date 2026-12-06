@@ -1,7 +1,7 @@
 import {isSourceKey} from '@hentai-park/source-contract';
 import type {DatabaseSync} from 'node:sqlite';
 type Row=Record<string,unknown>;
-export const tagLocales=['zh-Hans','zh-Hant','en','ja','ko','es','ru','ar'];
+export const tagLocales=['zh-Hans','zh-Hant','en','ja','ko','es','pt','ru','ar'];
 const locales=tagLocales;
 const fail=(code:string,statusCode=400)=>Object.assign(new Error(code),{code,statusCode,publicError:true,causeCategory:'validation',retryable:false});
 export const isReleaseVersion=(value:unknown):value is string=>typeof value==='string'&&value.length<=128&&/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(value);

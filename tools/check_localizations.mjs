@@ -3,7 +3,7 @@ import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const languages = ['zh-Hans', 'zh-Hant', 'ja', 'ko', 'en', 'es', 'ru', 'ar'];
+const languages = ['zh-Hans', 'zh-Hant', 'ja', 'ko', 'en', 'es', 'pt', 'ru', 'ar'];
 const messages = Object.fromEntries(await Promise.all(languages.map(async (language) => [
   language, JSON.parse(await readFile(join(root, 'assets/i18n', `${language}.json`), 'utf8')),
 ])));
@@ -30,7 +30,7 @@ async function* dartFiles(folder) {
     else if (entry.name.endsWith('.dart') && !entry.name.endsWith('.g.dart')) yield path;
   }
 }
-// 检查可静态确定的 tr 字面量；动态键由八语言同键约束覆盖。
+// 检查可静态确定的 tr 字面量；动态键由各语言同键约束覆盖。
 const literals = /\btr\(\s*(r?)(['"])((?:\\[\s\S]|(?!\2)[^\\\r\n])*)\2/g;
 const escapes = { n: '\n', r: '\r', t: '\t', b: '\b', f: '\f', v: '\v', '$': '$', '\\': '\\', "'": "'", '"': '"' };
 for await (const path of dartFiles(join(root, 'lib'))) {
@@ -103,5 +103,5 @@ if (failures.length) {
   console.error(failures.join('\n'));
   process.exitCode = 1;
 } else {
-  console.log(`八语言文案检查通过：主应用 ${Object.keys(base).length} 个键，Web 端 ${Object.keys(webBase).length} 个键，静态引用与占位符一致。`);
+  console.log(`${languages.length} 种语言文案检查通过：主应用 ${Object.keys(base).length} 个键，Web 端 ${Object.keys(webBase).length} 个键，静态引用与占位符一致。`);
 }

@@ -5,7 +5,7 @@ const loaders=import.meta.glob('./locales/*.json',{import:'default'});
 let language='zh-Hans';const messages=new Map<string,Record<string,string>>(),listeners=new Set<()=>void>();let generation=0;
 export function getLanguage(){return language;}
 export async function setLanguage(next:string){
-  if(!next){const preferred=navigator.languages.find(value=>/^zh|^en|^ja|^ko|^es|^ru|^ar/i.test(value))??'zh-Hans';next=/^zh/i.test(preferred)?/Hant|TW|HK|MO/i.test(preferred)?'zh-Hant':'zh-Hans':preferred.split('-')[0]!.toLowerCase();}
+  if(!next){const preferred=navigator.languages.find(value=>/^zh|^en|^ja|^ko|^es|^pt|^ru|^ar/i.test(value))??'zh-Hans';next=/^zh/i.test(preferred)?/Hant|TW|HK|MO/i.test(preferred)?'zh-Hant':'zh-Hans':preferred.split('-')[0]!.toLowerCase();}
   if(!Object.hasOwn(languageNames,next))return;const active=++generation;
   if(next!=='zh-Hans'&&!messages.has(next)){const load=loaders['./locales/'+next+'.json'];if(load)messages.set(next,await load() as Record<string,string>);}
   if(active!==generation)return;language=next;document.documentElement.lang=next;document.documentElement.dir=next==='ar'?'rtl':'ltr';for(const notify of listeners)notify();

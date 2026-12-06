@@ -89,7 +89,18 @@ void validateSettings(Map<String, dynamic> values) {
     'historyDisplay': {'grid', 'list'},
     'downloadDisplay': {'grid', 'list'},
     'translateEngine': {'google'},
-    'language': {'', 'zh-Hans', 'zh-Hant', 'en', 'ja', 'ko', 'es', 'ru', 'ar'},
+    'language': {
+      '',
+      'zh-Hans',
+      'zh-Hant',
+      'en',
+      'ja',
+      'ko',
+      'es',
+      'pt',
+      'ru',
+      'ar',
+    },
   };
   const ranges = <String, (num, num)>{
     'desktopScale': (75, 200),

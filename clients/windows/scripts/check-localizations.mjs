@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 const scriptDir = dirname(fileURLToPath(import.meta.url));
 const windowsRoot = resolve(scriptDir, '..');
 const repoRoot = resolve(windowsRoot, '../..');
-const languages = ['zh-Hans', 'zh-Hant', 'ja', 'ko', 'en', 'es', 'ru', 'ar'];
+const languages = ['zh-Hans', 'zh-Hant', 'ja', 'ko', 'en', 'es', 'pt', 'ru', 'ar'];
 
 const placeholders = (value) => [...new Set(String(value).match(/\{\w+\}/g) ?? [])].sort().join(',');
 

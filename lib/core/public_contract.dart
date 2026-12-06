@@ -94,6 +94,7 @@ abstract final class PublicContract {
     "ko",
     "en",
     "es",
+    "pt",
     "ru",
     "ar",
   ];
@@ -104,6 +105,7 @@ abstract final class PublicContract {
     "ko",
     "en",
     "es",
+    "pt",
     "ru",
     "ar",
   ];
@@ -114,6 +116,7 @@ abstract final class PublicContract {
     "ko": "한국어",
     "en": "English",
     "es": "Español",
+    "pt": "Português (Brasil)",
     "ru": "Русский",
     "ar": "العربية",
   };

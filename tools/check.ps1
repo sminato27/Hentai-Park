@@ -14,7 +14,7 @@ $gitTool = Get-Command git -ErrorAction Stop
 Push-Location -LiteralPath $checkRoot
 try {
     & $nodeTool.Source 'tools/check_localizations.mjs'
-    if ($LASTEXITCODE -ne 0) { throw '八语言文案检查失败' }
+    if ($LASTEXITCODE -ne 0) { throw '多语言文案检查失败' }
     & $nodeTool.Source 'tools/check_styles.mjs'
     if ($LASTEXITCODE -ne 0) { throw '界面样式令牌检查失败' }
     & $flutterTool.Source analyze --no-pub lib

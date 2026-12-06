@@ -25,6 +25,7 @@
     {"id": "ko", "name": "한국어", "translationId": "ko"},
     {"id": "en", "name": "English", "translationId": "en"},
     {"id": "es", "name": "Español", "translationId": "es"},
+    {"id": "pt", "name": "Português (Brasil)", "translationId": "pt"},
     {"id": "ru", "name": "Русский", "translationId": "ru"},
     {"id": "ar", "name": "العربية", "translationId": "ar"}
   ],
