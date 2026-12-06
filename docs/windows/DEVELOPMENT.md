@@ -11,9 +11,9 @@ Windows 原生客户端位于 `clients/windows`，采用 **.NET 10（C#）+ Wind
 
 | 目录 | 职责 |
 | --- | --- |
-| `clients/windows/scripts/` | 契约代码生成、共享资产同步（`sync-assets.mjs`）与八语言文案静态校验（`check-localizations.mjs`） |
-| `clients/windows/locales/` | Windows 桌面补充界面文案（八语言同步，与根 `assets/i18n/` 叠加生效） |
-| `clients/windows/src/Park.Core/` | 公共契约、领域模型、八语言国际化、12 领域 `AppSettings`、内容屏蔽匹配器、白名单 `Diagnostics` 与 `DesktopShutdown` |
+| `clients/windows/scripts/` | 契约代码生成、共享资产同步（`sync-assets.mjs`）与九种语言文案静态校验（`check-localizations.mjs`） |
+| `clients/windows/locales/` | Windows 桌面补充界面文案（九种语言同步，与根 `assets/i18n/` 叠加生效） |
+| `clients/windows/src/Park.Core/` | 公共契约、领域模型、九种语言国际化、12 领域 `AppSettings`、内容屏蔽匹配器、白名单 `Diagnostics` 与 `DesktopShutdown` |
 | `clients/windows/src/Park.Library/` | 对齐 Android Schema v7 的 SQLite WAL 书库、串行写入队列、进度合并、换源迁移、三级并发下载协调器与 `.parkbak` 导入导出 |
 | `clients/windows/src/Park.Engine/` | 公网 IP/TLS SNI 校验网络栈、按源分区 Cookie、密码学与图片 AES-CBC 解密、WebView2 多 Profile 隔离宿主、无感验证交互与 `127.0.0.1` 流式媒体代理 |
 | `clients/windows/src/Park.App/` | WinUI 3 现代桌面界面（Mica Alt / Acrylic 暖调主题、沉浸标题栏、多标签与画中画、作品浏览、漫画与小说阅读、媒体播放；文章正文、游戏渠道与隔离游戏窗口、酒馆资源与会话、Windows Hello 与防截屏桥接） |
@@ -44,7 +44,7 @@ node 'clients/windows/scripts/package-release.mjs' package x64
 
 ## 发布流水线
 
-- `.github/workflows/windows-ci.yml`：仅供 `workflow_call` 调用，在 `windows-latest` 执行共享资产同步、八语言文案扫描与 WinUI 3 Release 编译检查。
+- `.github/workflows/windows-ci.yml`：仅供 `workflow_call` 调用，在 `windows-latest` 执行共享资产同步、九种语言文案扫描与 WinUI 3 Release 编译检查。
 - `.github/workflows/windows-release.yml` 由主发布工作流调用。推送对应版本标签后，Windows 检查通过即构建 x64 和 ARM64 安装程序、便携 ZIP 及校验文件，由主流程与移动端产物一起上传。
 - 代码签名：`release` 环境同时配置 `WINDOWS_PFX_BASE64` 与 `WINDOWS_PFX_PASSWORD` 时自动对主程序与安装包执行 SHA-256 Authenticode 签名及校验，结束后在 `always()` 步骤销毁 `test/signing/` 临时证书材料；部分缺失直接失败，完全未配置时输出带 `-unsigned` 标识的分发包。
 

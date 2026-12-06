@@ -57,7 +57,7 @@ node tools/platform_build.mjs package ios arm64
 
 iOS 下载通过有限的 `beginBackgroundTask` 延长收尾时间，到期通知 Dart 取消任务并保留断点；不声明无限后台传输。订阅使用 `BGAppRefreshTask`：主引擎存在时在原生任务时限内暂时允许后台请求，等待订阅检查结束才报告完成，到期取消本次检查；无主引擎时启动 `subscriptionBackgroundMain`。前台初始化前等待后台取消、写盘和数据库关闭，避免并发写会话与配置。系统调度不保证频率；仍需真机验证冷启动、恢复、超时与强制退出行为。
 
-应用锁复用 `local_auth`，iOS 只遮盖任务快照，不宣称防截屏；系统通知使用 `flutter_local_notifications`，权限由明确用户操作请求。音声使用系统音频会话及锁屏播放控制；不向锁屏展示作品标题。权限说明包含八种界面语言，酒馆密钥通过钥匙串保存。iOS 不使用 Android 原生媒体封装，HLS 下载保留经校验的播放清单和分段。原生播放器只访问带随机令牌的本地媒体会话，ATS 的 HTTP 例外仅允许 `127.0.0.1`，远端 TLS 校验保持开启。
+应用锁复用 `local_auth`，iOS 只遮盖任务快照，不宣称防截屏；系统通知使用 `flutter_local_notifications`，权限由明确用户操作请求。音声使用系统音频会话及锁屏播放控制；不向锁屏展示作品标题。权限说明目前只有八种语言的 `.lproj`，`pt` 界面下系统权限提示回落到英文或 Base；酒馆密钥通过钥匙串保存。iOS 不使用 Android 原生媒体封装，HLS 下载保留经校验的播放清单和分段。原生播放器只访问带随机令牌的本地媒体会话，ATS 的 HTTP 例外仅允许 `127.0.0.1`，远端 TLS 校验保持开启。
 
 标签译文的数据来源、许可、词包格式及重建步骤见[词包维护说明](TAG_TRANSLATIONS.md)。
 
@@ -73,7 +73,7 @@ iOS 下载通过有限的 `beginBackgroundTask` 延长收尾时间，到期通�
 | `lib/ui/` | 各页面：`home`、`library`、`history`、`settings`、`detail`、`reader`、`novel`、`video`、`search`… |
 | `assets/sources/` | 站点插件，唯一的站点实现；`index.json` 是官方清单 |
 | `assets/runtime/park_runtime.js` | 插件运行时（应用与 Node 共用） |
-| `assets/i18n/` | 八种语言的界面文案，键为简体中文原文 |
+| `assets/i18n/` | 九种语言的界面文案，键为简体中文原文 |
 | `tools/` | 检查、发布与构建脚本 |
 
 插件运行时按需启动：应用启动时只读取按“脚本 SHA-256 + 运行时版本”缓存的 manifest（`source_manifests.json`），第一次调用某个站点时才为它启动无界面 WebView；空闲 5 分钟或同时运行超过 6 个时回收最久未用的。账号状态按站点缓存，只在首次使用、登录、网页登录后以及超过 10 分钟时刷新；退出成功清理本地会话后直接记为未登录，不再依赖远端账号检查或重新通过网页验证。声明必须登录的站点在读取内容或缓存前等待账号确认；已知未登录时直接提示登录，不发起列表请求。
@@ -170,13 +170,15 @@ iOS 下载通过有限的 `beginBackgroundTask` 延长收尾时间，到期通�
 
 Flutter 不在 PATH 上时传入完整路径：`.\tools\check.ps1 -FlutterCommand '<flutter.bat>' -DartCommand '<dart.bat>'`。它依次运行：
 
-1. `tools/check_localizations.mjs`：八种语言的键、占位符和可静态确定的 `tr()` 引用一致。动态文案键仍需人工审查。
+1. `tools/check_localizations.mjs`：九种语言的键、占位符和可静态确定的 `tr()` 引用一致。动态文案键仍需人工审查。
 2. `tools/check_styles.mjs`：检查 Flutter 界面是否遵循现有主题与设计令牌，具体用法见安卓设计准则；静态样式检查不等于平台设计验收。
 3. `flutter analyze lib`：静态检查，规则见 `analysis_options.yaml`。
 4. `dart format`：格式检查。手写 JS 使用两空格、多行函数与单引号；生成文件按生成器格式保留。
 5. `tools/publish_sources.mjs`：官方插件离线校验；提供 `videos` 的插件必须声明有效的 `media`，已有媒体与图片声明也会检查传输方式、来源、域名和会话范围，避免发布后才因缺少权限而无法播放。
 
 修改公共契约 `assets/public-contract.json` 后，单独运行 `pnpm --dir clients/web run contract:generate`，同步生成 Dart 和 TypeScript 定义。
+
+界面语言 `pt` 的内容是巴西葡萄牙语（显示名“Português (Brasil)”），`pt-BR`、`pt-PT` 等系统语言都解析为 `pt`。合并上游后，`zh-Hans.json` 新增的键会让 `node tools/check_localizations.mjs` 与 `node clients/windows/scripts/check-localizations.mjs` 列出 `pt` 缺少的译文，只需翻译这些差异。运行时 Flutter 缺少的键回落到 `en`。`pt` 暂无 iOS `.lproj`、标签词包、世界书术语包和 README 译本。
 
 - 所有测试、复现脚本、夹具和测试产物统一放在仓库根目录的 `test/`，由 `.gitignore` 排除。
 - 公开内容只使用占位符和演示数据，不提交本机配置、签名私钥、真实账号或会话、用户备份、抓包及原始日志。站点会话提取过程与逆向调试记录不作为公开协议文档。反馈使用应用导出的脱敏报告；Git 忽略规则不能替代提交和发布附件检查。若凭据已公开，先撤销或轮换，再清理文件与历史引用。

@@ -616,7 +616,7 @@ Park.register({
 - El contenido remoto (títulos, autores, etiquetas, descripciones), lo que escribe el usuario y las claves de protocolo guardadas no se traducen como texto de interfaz.
 - Cambiar `i18n` es cambiar el plugin y exige subir la versión. Quien tenga una versión anterior verá el texto antiguo hasta actualizar.
 
-El texto de la interfaz de la propia app usa `tr('已选 {count}', { 'count': count })` o `context.tr`; los ocho archivos de idioma están en `assets/i18n/`, y cada añadido o cambio debe actualizarlos todos con los mismos marcadores.
+El texto de la interfaz de la propia app usa `tr('已选 {count}', { 'count': count })` o `context.tr`; los nueve archivos de idioma están en `assets/i18n/`, y cada añadido o cambio debe actualizarlos todos con los mismos marcadores.
 
 ## Publicación
 

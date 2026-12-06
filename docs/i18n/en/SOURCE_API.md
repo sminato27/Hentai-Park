@@ -616,7 +616,7 @@ Park.register({
 - Remote content (titles, authors, tags, descriptions), user input and persisted protocol keys stay as they are and aren't translated as UI text.
 - Changing `i18n` is a plugin change and needs a version bump. Users with an older plugin see the old wording until they update.
 
-The app's own UI text uses `tr('已选 {count}', { 'count': count })` or `context.tr`; the eight language files live in `assets/i18n/`, and every addition or change must update all of them with matching placeholders.
+The app's own UI text uses `tr('已选 {count}', { 'count': count })` or `context.tr`; the nine language files live in `assets/i18n/`, and every addition or change must update all of them with matching placeholders.
 
 ## Publishing
 
