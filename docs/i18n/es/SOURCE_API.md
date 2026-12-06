@@ -595,7 +595,7 @@ La app traduce la plantilla primero con el `i18n` del plugin, después con el vo
 
 ## Localización
 
-La interfaz admite `zh-Hans`, `zh-Hant`, `ja`, `ko`, `en`, `es`, `ru` y `ar` (el árabe va de derecha a izquierda). Escribe todo texto estático visible de un plugin (nombre, descripción, pestañas, opciones, ayuda de búsqueda, notas de cuenta, mensajes de error) en **chino simplificado**; el texto original es la clave de traducción.
+La interfaz admite `zh-Hans`, `zh-Hant`, `ja`, `ko`, `en`, `es`, `pt`, `ru` y `ar` (el árabe va de derecha a izquierda). Escribe todo texto estático visible de un plugin (nombre, descripción, pestañas, opciones, ayuda de búsqueda, notas de cuenta, mensajes de error) en **chino simplificado**; el texto original es la clave de traducción.
 
 Un plugin incluye sus propias traducciones en el `i18n` del manifest:
 

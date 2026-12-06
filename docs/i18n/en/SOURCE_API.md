@@ -595,7 +595,7 @@ The app translates the template with the plugin's own `i18n` first, then the app
 
 ## Localization
 
-The app UI supports `zh-Hans`, `zh-Hant`, `ja`, `ko`, `en`, `es`, `ru` and `ar` (Arabic is right-to-left). Write every static, user-facing text in a plugin (name, description, tab names, options, search hint, account notes, error messages) in **Simplified Chinese**; the original text is the translation key.
+The app UI supports `zh-Hans`, `zh-Hant`, `ja`, `ko`, `en`, `es`, `pt`, `ru` and `ar` (Arabic is right-to-left). Write every static, user-facing text in a plugin (name, description, tab names, options, search hint, account notes, error messages) in **Simplified Chinese**; the original text is the translation key.
 
 A plugin ships its own translations in the manifest's `i18n`:
 

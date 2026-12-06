@@ -19,7 +19,7 @@ description: HentaiPark 发布前的检查清单（应用 APK 或官方插件）
 .\tools\check.ps1
 ```
 
-必须全部通过：八语言文案、样式令牌、`flutter analyze`、`dart format`、官方插件离线校验。
+必须全部通过：九种语言文案、样式令牌、`flutter analyze`、`dart format`、官方插件离线校验。
 
 ## 3. 插件
 

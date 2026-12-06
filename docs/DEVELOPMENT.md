@@ -57,7 +57,7 @@ node tools/platform_build.mjs package ios arm64
 
 iOS 下载通过有限的 `beginBackgroundTask` 延长收尾时间，到期通知 Dart 取消任务并保留断点；不声明无限后台传输。订阅使用 `BGAppRefreshTask`：主引擎存在时在原生任务时限内暂时允许后台请求，等待订阅检查结束才报告完成，到期取消本次检查；无主引擎时启动 `subscriptionBackgroundMain`。前台初始化前等待后台取消、写盘和数据库关闭，避免并发写会话与配置。系统调度不保证频率；仍需真机验证冷启动、恢复、超时与强制退出行为。
 
-应用锁复用 `local_auth`，iOS 只遮盖任务快照，不宣称防截屏；系统通知使用 `flutter_local_notifications`，权限由明确用户操作请求。音声使用系统音频会话及锁屏播放控制；不向锁屏展示作品标题。权限说明目前只有八种语言的 `.lproj`，`pt` 界面下系统权限提示回落到英文或 Base；酒馆密钥通过钥匙串保存。iOS 不使用 Android 原生媒体封装，HLS 下载保留经校验的播放清单和分段。原生播放器只访问带随机令牌的本地媒体会话，ATS 的 HTTP 例外仅允许 `127.0.0.1`，远端 TLS 校验保持开启。
+应用锁复用 `local_auth`，iOS 只遮盖任务快照，不宣称防截屏；系统通知使用 `flutter_local_notifications`，权限由明确用户操作请求。音声使用系统音频会话及锁屏播放控制；不向锁屏展示作品标题。权限说明目前只有八种语言的 `.lproj`（`developmentRegion` 为 `en`），系统权限提示跟随系统语言而非应用界面语言，系统为葡萄牙语时使用英文文本；酒馆密钥通过钥匙串保存。iOS 不使用 Android 原生媒体封装，HLS 下载保留经校验的播放清单和分段。原生播放器只访问带随机令牌的本地媒体会话，ATS 的 HTTP 例外仅允许 `127.0.0.1`，远端 TLS 校验保持开启。
 
 标签译文的数据来源、许可、词包格式及重建步骤见[词包维护说明](TAG_TRANSLATIONS.md)。
 
