@@ -28,6 +28,7 @@ class Translator {
     String text,
     Iterable<String> targets, {
     String engine = 'google',
+    String source = 'auto',
   }) async {
     final codes = targets.toList();
     if (engine != 'google') throw ArgumentError.value(engine, 'engine');
@@ -37,7 +38,7 @@ class Translator {
     await Future.wait(
       codes.map((code) async {
         try {
-          final t = await _google(text, code);
+          final t = await _google(text, code, source: source);
           if (t.text.isNotEmpty) out[code] = t.text;
           if (t.sourceLanguage != null) detected[code] = t.sourceLanguage!;
         } catch (e) {
@@ -58,13 +59,22 @@ class Translator {
     );
   }
 
+  /// Translates [text] into one [target] language with Google, from [source]
+  /// (`auto` detects it). Throws [SourceError] on failure.
+  Future<String> translateText(
+    String text,
+    String target, {
+    String source = 'auto',
+  }) async => (await _google(text, target, source: source)).text;
+
   Future<({String text, String? sourceLanguage})> _google(
     String text,
-    String target,
-  ) async {
+    String target, {
+    String source = 'auto',
+  }) async {
     final uri = Uri.https('translate.googleapis.com', '/translate_a/single', {
       'client': 'gtx',
-      'sl': 'auto',
+      'sl': source,
       'tl': target,
       'dt': 't',
       'q': text,

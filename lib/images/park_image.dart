@@ -33,6 +33,7 @@ class ParkImage extends ImageProvider<ParkImage> {
     this.highPriority = false,
     this.localPath,
     this.crop = false,
+    this.translatedPath,
   });
 
   /// A direct image (cover, thumbnail or page with a known URL).
@@ -61,6 +62,7 @@ class ParkImage extends ImageProvider<ParkImage> {
     int index,
     PageImage page, {
     bool crop = false,
+    String? translatedPath,
   }) {
     final m = SourceManager.instance.manifest(source);
     if (page.url.startsWith('file://')) {
@@ -69,6 +71,7 @@ class ParkImage extends ImageProvider<ParkImage> {
         localPath: Uri.parse(page.url).toFilePath(),
         transform: page.transform,
         crop: crop,
+        translatedPath: translatedPath,
       );
     }
     return ParkImage(
@@ -88,6 +91,7 @@ class ParkImage extends ImageProvider<ParkImage> {
           : null,
       highPriority: true,
       crop: crop,
+      translatedPath: translatedPath,
     );
   }
 
@@ -104,6 +108,11 @@ class ParkImage extends ImageProvider<ParkImage> {
 
   /// Trim uniform page margins after decoding (reader "crop borders").
   final bool crop;
+
+  /// Translated rendition of this page (comic translation cache). Already unscrambled;
+  /// [crop] still applies. When it cannot be read, it is deleted and the original is
+  /// shown. Does not change [identity].
+  final String? translatedPath;
 
   String get identity =>
       localPath ?? decryption?.cacheKey(cacheKey ?? url) ?? cacheKey ?? url;
@@ -122,6 +131,10 @@ class ParkImage extends ImageProvider<ParkImage> {
   }
 
   Future<ui.Codec> _loadCodec(ImageDecoderCallback decode) async {
+    if (translatedPath case final path?) {
+      final translated = await _loadTranslated(path, decode);
+      if (translated != null) return _process(translated, 0);
+    }
     ui.Codec? codec;
     for (var attempt = 0; attempt < 2; attempt++) {
       final bytes = await loadBytes(priority: ImagePriority.visible);
@@ -137,8 +150,30 @@ class ParkImage extends ImageProvider<ParkImage> {
         await ImageStore.instance.invalidate(identity, partition: source);
       }
     }
-    final decoded = codec!;
-    final segments = _segments;
+    return _process(codec!, _segments);
+  }
+
+  /// Decodes the translated rendition; on any failure deletes only that file (never
+  /// the image cache entry) so the caller falls back to the original.
+  Future<ui.Codec?> _loadTranslated(
+    String path,
+    ImageDecoderCallback decode,
+  ) async {
+    ui.Codec? codec;
+    try {
+      final bytes = await File(path).readAsBytes();
+      codec = await decode(await ui.ImmutableBuffer.fromUint8List(bytes));
+      return _ReadyCodec(codec, await codec.getNextFrame());
+    } catch (_) {
+      codec?.dispose();
+      try {
+        await File(path).delete();
+      } catch (_) {}
+      return null;
+    }
+  }
+
+  Future<ui.Codec> _process(ui.Codec decoded, int segments) async {
     if (segments <= 1 && !crop) return decoded;
     if (decoded.frameCount > 1) return decoded; // animated: leave untouched
     final frame = await decoded.getNextFrame();
@@ -157,8 +192,15 @@ class ParkImage extends ImageProvider<ParkImage> {
 
   /// The bytes of the image as displayed: raw file bytes when no processing applies, otherwise
   /// the restored / cropped image encoded as PNG (used for saving and sharing pages).
+  /// With [translatedPath], the translated JPEG (falling back to the original when it
+  /// cannot be read).
   Future<Uint8List> displayBytes() async {
-    if (_segments <= 1 && !crop) return loadBytes();
+    if (translatedPath case final path? when !crop) {
+      try {
+        return await File(path).readAsBytes();
+      } catch (_) {}
+    }
+    if (translatedPath == null && _segments <= 1 && !crop) return loadBytes();
     final codec = await _loadCodec(
       (buffer, {getTargetSize}) => ui.instantiateImageCodecFromBuffer(buffer),
     );
@@ -167,6 +209,31 @@ class ParkImage extends ImageProvider<ParkImage> {
     final data = await frame.image.toByteData(format: ui.ImageByteFormat.png);
     frame.image.dispose();
     return data!.buffer.asUint8List();
+  }
+
+  /// Original bytes after unscrambling and before cropping (input of comic
+  /// translation). Unscrambled pages are re-encoded as PNG.
+  Future<Uint8List> pristineBytes({
+    CancelToken? cancelToken,
+    ImagePriority? priority,
+  }) async {
+    final bytes = await loadBytes(cancelToken: cancelToken, priority: priority);
+    final segments = _segments;
+    if (segments <= 1) return bytes;
+    final codec = await ui.instantiateImageCodec(bytes);
+    try {
+      if (codec.frameCount > 1) return bytes;
+      final frame = await codec.getNextFrame();
+      final image = await unscrambleStrips(frame.image, segments);
+      try {
+        final data = await image.toByteData(format: ui.ImageByteFormat.png);
+        return data!.buffer.asUint8List();
+      } finally {
+        image.dispose();
+      }
+    } finally {
+      codec.dispose();
+    }
   }
 
   /// Raw (still scrambled) bytes; also used by the downloader.
@@ -287,10 +354,13 @@ class ParkImage extends ImageProvider<ParkImage> {
       other.source == source &&
       other.identity == identity &&
       other.crop == crop &&
+      other.translatedPath == translatedPath &&
       mapEquals(other.transform, transform);
 
   @override
-  int get hashCode => Object.hash(source, identity, crop);
+  int get hashCode => translatedPath == null
+      ? Object.hash(source, identity, crop)
+      : Object.hash(source, identity, crop, translatedPath);
 
   @override
   String toString() => 'ParkImage($source, $identity)';

@@ -72,6 +72,8 @@ enum SettingsDomain {
     'readerOrientation',
     'readerAnimate',
     'readerGap',
+    'comicTranslateTarget',
+    'comicTranslateAuto',
   }),
   novel({
     'novelAnimate',
@@ -356,6 +358,8 @@ class AppSettings extends ChangeNotifier {
 
   /// Keys the comic reader renders from.
   static const readerKeys = {
+    'comicTranslateAuto',
+    'comicTranslateTarget',
     'keepScreenOn',
     'preloadPages',
     'readerAnimate',
@@ -554,6 +558,14 @@ class AppSettings extends ChangeNotifier {
   /// Cut double-page spreads into two screens in single-page paged mode.
   bool get readerSplitWide => _get('readerSplitWide', false);
   set readerSplitWide(bool v) => _set('readerSplitWide', v);
+
+  /// Comic translation target (Google code); '' follows the interface language.
+  String get comicTranslateTarget => _get('comicTranslateTarget', '');
+  set comicTranslateTarget(String v) => _set('comicTranslateTarget', v);
+
+  /// Translate comic pages automatically when the reader opens (Android only).
+  bool get comicTranslateAuto => _get('comicTranslateAuto', false);
+  set comicTranslateAuto(bool v) => _set('comicTranslateAuto', v);
 
   bool get readerCrop => _get('readerCrop', false);
   set readerCrop(bool v) => _set('readerCrop', v);

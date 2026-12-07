@@ -24,6 +24,7 @@ void validateSettings(Map<String, dynamic> values) {
     'readerTapInvertV',
     'readerShowPageNumber',
     'readerAnimate',
+    'comicTranslateAuto',
     'novelBold',
     'novelJustify',
     'novelShowStatus',
@@ -207,6 +208,12 @@ void validateSettings(Map<String, dynamic> values) {
     if (key == 'proxy' || key == 'downloadDirectory') valid = value is String;
     if (stringLists.contains(key)) valid = stringList(value);
     if (key == 'domainOrder') valid = value is List;
+    if (key == 'comicTranslateTarget') {
+      valid =
+          value is String &&
+          (value.isEmpty ||
+              PublicContract.translationLanguages.contains(value));
+    }
     if (key == 'translateTargets') {
       valid =
           stringList(value) &&
