@@ -170,7 +170,7 @@ iOS 下载通过有限的 `beginBackgroundTask` 延长收尾时间，到期通�
 
 1. `ComicTranslateSession`（`lib/comic_translate/session.dart`）在用户第一次使用翻译入口（工具栏按钮、页面菜单）时才创建；若 `comicTranslateAuto` 为真且模型已就绪，则打开阅读器时创建。它对当前页及其后最多 2 页自动排队，也可对单页手动翻译。
 2. 队列（`translate_queue.dart`）按到当前可见页的距离排序，向前的页优先，最多 2 页同时进行；原生阶段在服务内串行（并发 1），网络请求不占该额度。离开阅读器取消排队；最后一个翻译会话关闭后才释放原生会话。
-3. 页面字节取自 `ParkImage.pristineBytes()`，即解扰之后、裁剪之前的原图；以此字节的 SHA-256 参与缓存键。字节写入 `AppPaths.cache/comic_translate/work/` 供原生读取。
+3. 页面字节取自 `ParkImage.pristineBytes()`，即解扰之后、裁剪之前的原图；以此字节的 SHA-256 参与缓存键。字节写入 `AppPaths.cache/comic_translate/work/` 供原生读取。超过 256 KB 的页在顶层函数 `_hashInIsolate`（`translate_service.dart`）里于 isolate 中计算哈希；不要改回 `translatePage` 内的闭包，闭包与同方法里捕获 `this` 的其他闭包共享上下文，会以 “object is unsendable” 失败，真实页面几乎都超过该阈值。
 4. `analyze`：Kotlin 一次解码（最长 20 MP），检测气泡与文字，对日文用 manga-ocr 识别，返回区域列表。结果以 JSON 写入缓存；换目标语言或引擎时复用，不重复 OCR。每页最多对 60 个识别目标做 OCR，总耗时上限 90 秒；超出的目标以 `UNREADABLE` 区域返回且不翻译，统计字段含 `ocrSkippedLimit`、`ocrSkippedBudget`、`ocrBudgetExceeded`、`unreadable`。因超时而不完整的分析（`ocrBudgetExceeded`）不写入缓存，其译图只显示、不入缓存（放在 `work/`，下次进程首次使用时清理），下次打开会重新分析。
 5. 翻译：只把可读且非拟声词的区域文本交给 `PageTranslator`。内置引擎 `GooglePageTranslator` 复用 `Translator` 的 Google 请求，每页一次请求（`[n]` 编号行，超过 500 字符分批；服务端返回 HTTP 400 或 414 时对该批退回逐气泡请求），回包编号对不上时退回逐气泡请求；HTTP 429 等待 30 秒。
 6. `render`：Kotlin 擦除原文并用系统 `Typeface.SANS_SERIF` 排入译文，输出 JPEG（质量 92）。Dart 原子改名到缓存，并把路径作为 `ParkImage.translatedPath` 交给阅读器显示。译图读取或解码失败时只删除该译图，回退显示原图，不使原图缓存失效。保存与分享译图时使用译后的 JPEG。
@@ -223,6 +223,7 @@ iOS 下载通过有限的 `beginBackgroundTask` 延长收尾时间，到期通�
 - 译图固定输出 JPEG；带透明通道的 PNG 会失去透明，且没有铺白底。
 - 排字使用系统无衬线字体，没有内置字体。
 - 性能数据只来自 x86 桌面的 JVM（i9-14900HX，ONNX Runtime 4 线程）：检测约 0.5 秒、七个文字块的 OCR 约 4 秒，不能代表手机。
+- 端到端只在 Android 模拟器（API 35，x86_64，无 GPU 加速）上验证过：整页检测、OCR、翻译、排字与缓存命中可用；一页约 8 个气泡需要 1 至 2 分钟，不代表 ARM 手机的速度。真机耗时与 Google 限流频率尚未测量。
 
 ### 隐私与诊断
 

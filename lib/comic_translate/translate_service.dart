@@ -203,7 +203,7 @@ class ComicTranslateService {
     check();
     final translator = engine ?? this.engine;
     final contentSha = bytes.length > 256 * 1024
-        ? await Isolate.run(() => ComicTranslateCache.contentHash(bytes))
+        ? await _hashInIsolate(bytes)
         : ComicTranslateCache.contentHash(bytes);
     final renderKey = ComicTranslateCache.renderKey(
       contentSha: contentSha,
@@ -372,6 +372,13 @@ class ComicTranslateService {
   static set instanceForTesting(ComicTranslateService? service) =>
       _instance = service;
 }
+
+/// Top level on purpose: a closure created inside [ComicTranslateService.translatePage]
+/// shares its context with the other closures of that method, which capture `this`
+/// (futures, streams), and `Isolate.run` fails with "object is unsendable" when
+/// the captured context holds them. Only [bytes] is captured here.
+Future<String> _hashInIsolate(Uint8List bytes) =>
+    Isolate.run(() => ComicTranslateCache.contentHash(bytes));
 
 /// A single-slot gate whose waiters are served by lowest priority value.
 class _NativeGate {

@@ -254,12 +254,9 @@ class _StartupUpdateCheckState extends State<StartupUpdateCheck>
       if (!mounted) return;
       _showing = true;
       try {
-        final handled = await showAppUpdatePrompt(context, app);
-        if (!handled) {
-          _seenApps.remove(app.release!.version);
-          _pending.addFirst(pending);
-          return;
-        }
+        // “稍后”或关闭弹窗后版本仍留在 _seenApps：重新入队会让弹窗在路由弹出后立刻
+        // 再开，按钮看起来没有反应。下次启动会再次提示。
+        await showAppUpdatePrompt(context, app);
       } finally {
         _showing = false;
       }
