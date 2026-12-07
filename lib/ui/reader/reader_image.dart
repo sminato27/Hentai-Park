@@ -63,7 +63,8 @@ class _ReaderImageState extends State<ReaderImage> {
   /// Switching between the original and the translated page of the same image keeps the
   /// current frame on screen until the other one is decoded.
   static bool _onlyTranslationChanged(ParkImage a, ParkImage b) =>
-      a.translatedPath != b.translatedPath &&
+      (a.translatedPath != b.translatedPath ||
+          a.translatedStamp != b.translatedStamp) &&
       a.source == b.source &&
       a.identity == b.identity &&
       a.crop == b.crop;

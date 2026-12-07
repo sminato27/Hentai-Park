@@ -16,18 +16,21 @@ typedef GoogleTextTranslate = Future<String> Function(
 
 /// Google web translation (the endpoint the app already uses). One request per page:
 /// items are sent as numbered lines (`[1] …`) and the reply is split on the same
-/// markers. When the split does not match, each item is sent alone (one at a time).
+/// markers. When the split does not match or the batch is rejected (HTTP 400/414),
+/// each item is sent alone (one at a time).
 class GooglePageTranslator implements PageTranslator {
   GooglePageTranslator({
     GoogleTextTranslate? translate,
     this.rateLimitWait = const Duration(seconds: 30),
-    this.maxBatchChars = 1500,
+    this.maxBatchChars = 500,
   }) : _translate = translate ?? _defaultTranslate;
 
   final GoogleTextTranslate _translate;
   final Duration rateLimitWait;
 
-  /// Keeps the GET query within URL limits; larger pages use several batches.
+  /// Keeps the GET query within URL limits (CJK text is percent-encoded to about nine
+  /// bytes per character, so 500 characters stay near 5 KB); larger pages use several
+  /// batches.
   final int maxBatchChars;
 
   static DateTime? _rateLimitedUntil;
@@ -83,13 +86,18 @@ class GooglePageTranslator implements PageTranslator {
       final texts = [for (final item in batch) item.text];
       List<String>? parts;
       if (batch.length > 1) {
-        final reply = await _send(
-          encodeBatch(texts),
-          request.target,
-          request.source.code,
-          cancelToken,
-        );
-        parts = decodeBatch(reply, batch.length);
+        try {
+          final reply = await _send(
+            encodeBatch(texts),
+            request.target,
+            request.source.code,
+            cancelToken,
+          );
+          parts = decodeBatch(reply, batch.length);
+        } on ComicTranslateError catch (error) {
+          // URL too long or request refused as a whole: retry item by item.
+          if (error.status != 400 && error.status != 414) rethrow;
+        }
       }
       if (parts == null) {
         parts = [];

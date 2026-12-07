@@ -2,7 +2,7 @@
 
 本文件列出漫画页翻译（仅 Android，见[开发说明](../DEVELOPMENT.md#漫画页翻译)）用到的第三方代码、模型、运行库与外部服务。项目本身仍为 [AGPL-3.0-only](../../LICENSE)。
 
-目录：[Panelglass](#panelglass代码衍生apache-20) · [下载的模型](#下载的模型) · [ONNX Runtime](#onnx-runtimemit) · [Google 翻译（第三方服务）](#google-翻译第三方服务) · [未纳入的内容](#未纳入的内容)
+目录：[Panelglass](#panelglass代码衍生apache-20) · [下载的模型](#下载的模型) · [Pillow](#pillow预处理算法mit-cmu--hpnd) · [ONNX Runtime](#onnx-runtimemit) · [Google 翻译（第三方服务）](#google-翻译第三方服务) · [未纳入的内容](#未纳入的内容)
 
 ## Panelglass（代码衍生，Apache-2.0）
 
@@ -26,7 +26,7 @@ Parts of the Kotlin code in this app are derived from **Panelglass** (https://gi
 | `Fit.kt` | `render/.../BalloonFit.kt`；`render/.../TextFit.kt`；`render/.../RegionRenderer.kt` 中的 `longestRun`、`panelInk` | `TextFit` 通过 `TextPainter` 接口测量，不再用 `StaticLayout`；只保留 `BalloonFit.shape` |
 | `Pipeline.kt` | `ocr/.../ComicTextDetector.kt` 的检测流程；`pipeline/.../DetectionStage.kt`；`render/.../RegionRenderer.kt` 的逐区域布局 | 同步、可取消、作用于分块栅格的单一流水线；区域序列化后经 Flutter 通道传递；整页原地擦除与排字（先全部擦除，再布局，再绘制）；无 ML Kit、分格切割、拟声词排字与 LaMa |
 
-`Raster.kt` 的 `Resample` 与 `MangaOcr.kt` 的预处理是对 Pillow 的 `convert("L")` 与双线性缩放（`precompute_coeffs`、`normalize_coeffs_8bpc`）的逐位复现，以便与 manga-ocr 的训练预处理一致。应用不包含 Pillow 的库或源码文件；Pillow 使用 HPND 许可。这一复现是否需要附带 Pillow 的 HPND 声明，尚未经维护者判断。
+`Raster.kt` 的 `Resample` 与 `MangaOcr.kt` 的预处理是对 Pillow 的 `convert("L")` 与双线性缩放（`precompute_coeffs`、`normalize_coeffs_8bpc`）的逐位复现，以便与 manga-ocr 的训练预处理一致。应用不包含 Pillow 的库或源码文件；因这两处复现了 Pillow 的算法，其版权与许可声明见下文 [Pillow](#pillow预处理算法mit-cmu--hpnd)。
 
 ### 不是 Panelglass 衍生的文件
 
@@ -85,6 +85,43 @@ HentaiPark 只使用其中的检测器与 manga-ocr；LaMa、Qwen 与 Gemma 不�
 - 实际下载的文件来自 `l0wgear/manga-ocr-2025-onnx`，据其模型卡由 Hugging Face Optimum 从 `jzhang533/manga-ocr-base-2025` 转换。**该仓库的模型卡没有声明许可**（卡片元数据只有 `language`、`tags` 与 `datasets: manga109s`）。HentaiPark 与 Panelglass 一样把它视为上游 Apache-2.0 模型的导出，但这是依据上游许可与转换关系作出的判断，不是该仓库作者的明示授权。
 - Manga109-s 是训练数据的来源之一。Manga109 数据集有自己的使用条款；本应用不包含也不分发该数据集，只在运行时使用已训练好的模型。是否适合商业使用，使用者需自行核对 Manga109 的条款。
 
+## Pillow（预处理算法，MIT-CMU / HPND）
+
+`comic/core/Raster.kt`（`Resample`）与 `comic/core/MangaOcr.kt`（预处理）逐位复现了 Pillow 的 `Image.convert("L")` 灰度转换与双线性缩放（`precompute_coeffs`、`normalize_coeffs_8bpc`）。应用不包含 Pillow 的库或源码文件。Pillow 的许可在其 `LICENSE` 中称为 MIT-CMU License（SPDX `MIT-CMU`，早期以 HPND 标注）。以下为 Pillow 13.0.0 发行包 `LICENSE` 中 PIL/Pillow 本身的版权与许可声明（原文，英文）；同一文件后面列出的打包依赖库（brotli、freetype 等）不属于这两处复现，未收录。
+
+```text
+The Python Imaging Library (PIL) is
+
+    Copyright © 1997-2011 by Secret Labs AB
+    Copyright © 1995-2011 by Fredrik Lundh and contributors
+
+Pillow is the friendly PIL fork. It is
+
+    Copyright © 2010 by Jeffrey 'Alex' Clark and contributors
+
+Like PIL, Pillow is licensed under the open source MIT-CMU License:
+
+By obtaining, using, and/or copying this software and/or its associated
+documentation, you agree that you have read, understood, and will comply
+with the following terms and conditions:
+
+Permission to use, copy, modify and distribute this software and its
+documentation for any purpose and without fee is hereby granted,
+provided that the above copyright notice appears in all copies, and that
+both that copyright notice and this permission notice appear in supporting
+documentation, and that the name of Secret Labs AB or the author not be
+used in advertising or publicity pertaining to distribution of the software
+without specific, written prior permission.
+
+SECRET LABS AB AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS
+SOFTWARE, INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS.
+IN NO EVENT SHALL SECRET LABS AB OR THE AUTHOR BE LIABLE FOR ANY SPECIAL,
+INDIRECT OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM
+LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE
+OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
+PERFORMANCE OF THIS SOFTWARE.
+```
+
 ## ONNX Runtime（MIT）
 
 - 库：`com.microsoft.onnxruntime:onnxruntime-android:1.22.0`（`android/app/build.gradle.kts`），Microsoft。该版本的 Maven POM 声明 “MIT License”（https://opensource.org/licenses/MIT）。
@@ -114,8 +151,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-- 上面的版权行写作 `Copyright (c) Microsoft Corporation`，依据是 POM 中的发布组织为 Microsoft。撰写本文时无法访问上游仓库核对其 `LICENSE` 原文，发版前应对照核实。
-- ONNX Runtime 的 Java 包 `onnxruntime-1.22.0.jar` 内附 `ThirdPartyNotices.txt`（约 330 KB，ONNX Runtime 通用的第三方声明，其中含 MKL 等本应用 Android 版本未必使用的组件）。该文件没有被复制到本仓库，也未在已构建的 APK 中发现。是否需要随应用提供其中适用于 Android 构建的部分，需由维护者判断。
+- 上面的许可原文与版权行 `Copyright (c) Microsoft Corporation` 取自同版本官方发行包 `onnxruntime` 1.22.0（Python wheel）中的 `LICENSE`，逐字一致。`onnxruntime-android-1.22.0.aar` 与 `onnxruntime-1.22.0.jar` 内都没有 `LICENSE` 文件；AAR 自带的头文件（如 `headers/onnxruntime_c_api.h`）写明 `Copyright (c) Microsoft Corporation. All rights reserved. Licensed under the MIT License.`。
+- ONNX Runtime 第三方声明：[ONNXRUNTIME_THIRD_PARTY_NOTICES.txt](ONNXRUNTIME_THIRD_PARTY_NOTICES.txt)。它是 `onnxruntime-1.22.0.jar`（构建提交 `GIT_COMMIT_ID` 为 `f217402897f40ebba457e2421bc0a4702771968e`）内 `ThirdPartyNotices.txt` 的完整副本，仅将换行统一为 LF；与同版本 Python wheel 中的同名文件内容相同（SHA-256 一致）。AAR 本身不带这份文件。它是 ONNX Runtime 各平台共用的声明，其中部分组件（如 MKL）不一定进入 Android 构建；为免遗漏，全文收录。应用的“开源许可证”页面登记了这份声明。
 
 ## Google 翻译（第三方服务）
 

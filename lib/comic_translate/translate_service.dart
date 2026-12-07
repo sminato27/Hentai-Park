@@ -248,7 +248,11 @@ class ComicTranslateService {
             sourceLang: source,
           ),
         );
-        await cache.writeAnalysis(analysisKey, analysis);
+        // An analysis cut short by the OCR time budget would freeze missing
+        // balloons in the cache; only complete analyses are kept.
+        if (!analysis.ocrBudgetExceeded) {
+          await cache.writeAnalysis(analysisKey, analysis);
+        }
       }
       check();
       final regions = [

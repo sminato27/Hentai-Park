@@ -67,6 +67,18 @@ Future<void> _start() async {
     yield LicenseEntryWithLineBreaks([
       'EhTagTranslation names (CC-BY-NC-SA-3.0-CN)',
     ], await rootBundle.loadString('docs/licenses/ehtagtranslation.txt'));
+    yield LicenseEntryWithLineBreaks([
+      'Comic translation (Panelglass, models, Pillow, ONNX Runtime)',
+    ], await rootBundle.loadString('docs/licenses/COMIC_TRANSLATE.md'));
+    yield LicenseEntryWithLineBreaks([
+      'Panelglass-derived code (Apache-2.0)',
+    ], await rootBundle.loadString('docs/licenses/Apache-2.0.txt'));
+    yield LicenseEntryWithLineBreaks(
+      ['ONNX Runtime third-party notices'],
+      await rootBundle.loadString(
+        'docs/licenses/ONNXRUNTIME_THIRD_PARTY_NOTICES.txt',
+      ),
+    );
   });
   late AppDatabase db;
   final startup = StartupSequence([

@@ -111,6 +111,7 @@ abstract class _ReaderBase extends State<ReaderPage> {
     _pages![i],
     crop: _settings.readerCrop,
     translatedPath: original ? null : _translate?.translatedPathOf(i),
+    translatedStamp: original ? 0 : _translate?.translatedStampOf(i) ?? 0,
   );
 
   /// Comic translation of this reader; null until the user first uses it (or it starts on

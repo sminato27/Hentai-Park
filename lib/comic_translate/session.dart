@@ -41,7 +41,20 @@ class ComicTranslateSession extends ChangeNotifier {
            ),
        _auto = autoTranslate ?? AppSettings.instance.comicTranslateAuto {
     _queue = ComicTranslateQueue(run: _run, onDropped: _dropped);
+    _live++;
   }
+
+  /// Times a page is re-queued after the native side cancelled it on its own
+  /// (memory trim, app in background) before it fails.
+  static const maxNativeRetries = 2;
+
+  /// Sessions not yet disposed. Native sessions are released only when the last one
+  /// goes, so closing a reader never cancels the job of a reader opened after it.
+  static int _live = 0;
+  static bool _nativeUsed = false;
+
+  @visibleForTesting
+  static int get liveSessions => _live;
 
   /// True when the reader may create a session on open: the setting is on, the
   /// platform supports it and the models are ready. Touches the channel only when
@@ -81,6 +94,7 @@ class ComicTranslateSession extends ChangeNotifier {
   final _pins = <int, File>{};
   final _force = <int>{};
   final _original = <int>{};
+  final _retries = <int, int>{};
   final _running = <Future<void>>{};
 
   String? get chapterKey => _chapterKey;
@@ -135,6 +149,11 @@ class ComicTranslateSession extends ChangeNotifier {
       _original.clear();
     } else {
       _states.removeWhere((i, _) => i >= pageCount);
+      _retries.removeWhere((i, _) => i >= pageCount);
+      _force.removeWhere((i) => i >= pageCount);
+      for (final i in _pins.keys.where((i) => i >= pageCount).toList()) {
+        _cache?.release(_pins.remove(i)!);
+      }
     }
     _queueWindow();
     notifyListeners();
@@ -148,6 +167,10 @@ class ComicTranslateSession extends ChangeNotifier {
     final state = _states[index];
     return state?.status == ComicPageStatus.done ? state!.path : null;
   }
+
+  /// Version of [translatedPathOf] (changes when a redo rewrites the same file).
+  int translatedStampOf(int index) =>
+      translatedPathOf(index) == null ? 0 : _states[index]!.stamp;
 
   /// Page menu "show original": toggles one page between original and translation.
   bool showsOriginal(int index) => _original.contains(index);
@@ -179,6 +202,7 @@ class ComicTranslateSession extends ChangeNotifier {
       _force.add(index);
     }
     _original.remove(index);
+    _retries.remove(index);
     _states[index] = const ComicPageState(status: ComicPageStatus.queued);
     _queue.enqueue(index, explicit: true);
     notifyListeners();
@@ -189,11 +213,12 @@ class ComicTranslateSession extends ChangeNotifier {
   /// Cancels queued and running pages; finished pages stay.
   void cancelAll() {
     _queue.cancelAll();
-    for (final e in _states.entries.toList()) {
-      if (e.value.status == ComicPageStatus.working) {
-        _states[e.key] = ComicPageState.idle;
-      }
-    }
+    _retries.clear();
+    _states.removeWhere(
+      (_, s) =>
+          s.status == ComicPageStatus.working ||
+          s.status == ComicPageStatus.queued,
+    );
     notifyListeners();
   }
 
@@ -206,6 +231,7 @@ class ComicTranslateSession extends ChangeNotifier {
     _generation++;
     _queue.cancelAll();
     _force.clear();
+    _retries.clear();
     _states.clear();
     for (final file in _pins.values) {
       _cache?.release(file);
@@ -283,6 +309,7 @@ class ComicTranslateSession extends ChangeNotifier {
         throw ComicTranslateError.of(ComicErrorKind.cancelled);
       }
       final cache = _sessionCache;
+      _nativeUsed = true;
       final file = await _service.translatePage(
         bytes: bytes,
         target: target,
@@ -305,24 +332,53 @@ class ComicTranslateSession extends ChangeNotifier {
       cache.retain(file);
       _pins[index] = file;
       if (previous != null) cache.release(previous);
-      update(ComicPageState(status: ComicPageStatus.done, path: file.path));
+      _retries.remove(index);
+      update(
+        ComicPageState(
+          status: ComicPageStatus.done,
+          path: file.path,
+          stamp: await _stampOf(file),
+        ),
+      );
     } catch (error, stack) {
       if (!current()) return;
-      final cancelled =
-          token.isCancelled ||
-          (error is SourceError && error.code == 'CANCELLED');
-      if (cancelled) {
+      if (token.isCancelled) {
+        // Cancelled from Dart (user, page change, forced redo): nothing to retry.
         if (_states[index]?.status == ComicPageStatus.working) {
           _states.remove(index);
           notifyListeners();
         }
         return;
       }
-      final failure = error is SourceError
+      var failure = error is SourceError
           ? error
           : ComicTranslateError.of(ComicErrorKind.internal);
+      if (failure.code == 'CANCELLED') {
+        // Cancelled by the native side (memory trim, app in background): queue the
+        // page again; the queue is paused in the background and resumes on return.
+        final attempts = (_retries[index] ?? 0) + 1;
+        if (attempts <= maxNativeRetries) {
+          _retries[index] = attempts;
+          if (force) _force.add(index);
+          _states[index] = const ComicPageState(status: ComicPageStatus.queued);
+          _queue.enqueue(index, explicit: true);
+          notifyListeners();
+          return;
+        }
+        _retries.remove(index);
+        failure = ComicTranslateError.of(ComicErrorKind.interrupted);
+      }
       AppLog.error(failure, event: 'comic_translate', stack: stack);
       update(ComicPageState(status: ComicPageStatus.failed, error: failure));
+    }
+  }
+
+  static Future<int> _stampOf(File file) async {
+    try {
+      final stat = await file.stat();
+      return Object.hash(stat.size, stat.modified.microsecondsSinceEpoch);
+    } on FileSystemException {
+      return 0;
     }
   }
 
@@ -330,6 +386,7 @@ class ComicTranslateSession extends ChangeNotifier {
   void dispose() {
     if (_disposed) return;
     _disposed = true;
+    _live--;
     _queue.dispose();
     for (final file in _pins.values) {
       _cache?.release(file);
@@ -343,7 +400,10 @@ class ComicTranslateSession extends ChangeNotifier {
         if (cache != null && _incognito) {
           await _service.disposeTemporary(_id, cache);
         }
-        if (_cache != null) await _service.releaseNative();
+        if (_live == 0 && _nativeUsed) {
+          _nativeUsed = false;
+          await _service.releaseNative();
+        }
       }().catchError((Object _) {}),
     );
     super.dispose();

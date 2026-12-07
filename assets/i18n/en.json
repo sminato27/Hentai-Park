@@ -2127,5 +2127,7 @@
   "翻译文字": "Translating text",
   "绘制译文": "Drawing translation",
   "翻译失败": "Translation failed",
-  "点按重试": "Tap to retry"
+  "点按重试": "Tap to retry",
+  "翻译被系统中断，请稍后重试": "The system interrupted the translation. Try again later",
+  "存储空间不足，无法下载模型": "Not enough storage space to download the models"
 }

@@ -30,7 +30,14 @@ enum ComicErrorKind {
   outOfMemory,
   ocrFailed,
   cancelled,
+
+  /// The native side stopped the job on its own (memory trim, app in background)
+  /// more times than a page is retried.
+  interrupted,
   network,
+
+  /// The model download hit a full disk.
+  diskFull,
 
   /// "Download on Wi-Fi only" is on and the device is on mobile data.
   waitingWifi,
@@ -76,7 +83,9 @@ class ComicTranslateError extends SourceError {
       ),
       ComicErrorKind.ocrFailed => ('UNKNOWN', '文字识别失败', null),
       ComicErrorKind.cancelled => ('CANCELLED', '已取消', null),
+      ComicErrorKind.interrupted => ('UNKNOWN', '翻译被系统中断，请稍后重试', 'LOW_MEMORY'),
       ComicErrorKind.network => ('NETWORK', '翻译请求失败，请检查网络后重试', null),
+      ComicErrorKind.diskFull => ('CONFIG', '存储空间不足，无法下载模型', null),
       ComicErrorKind.waitingWifi => ('NETWORK', '等待 Wi-Fi', null),
       ComicErrorKind.untrustedUrl => ('CONFIG', '模型下载地址不受信任', null),
       ComicErrorKind.badArgument => ('CONFIG', '漫画翻译参数无效', null),
@@ -250,6 +259,9 @@ class PageAnalysis {
   final List<ComicRegion> regions;
   final Map<String, Object?> stats;
 
+  /// True when native stopped OCR early because the time budget ran out.
+  bool get ocrBudgetExceeded => stats['ocrBudgetExceeded'] == true;
+
   Map<String, Object?> toJson() => {
     'width': width,
     'height': height,
@@ -345,6 +357,7 @@ class ComicPageState {
     this.total = 0,
     this.error,
     this.path,
+    this.stamp = 0,
   });
 
   static const idle = ComicPageState();
@@ -358,6 +371,10 @@ class ComicPageState {
   /// Translated JPEG, set when [status] is [ComicPageStatus.done].
   final String? path;
 
+  /// Changes when the file at [path] is rewritten (e.g. a forced redo renames a new
+  /// JPEG over the same path), so image caches keyed on it do not reuse the old decode.
+  final int stamp;
+
   ComicPageState copyWith({
     ComicPageStatus? status,
     ComicStage? stage,
@@ -370,6 +387,7 @@ class ComicPageState {
     total: total ?? this.total,
     error: error,
     path: path,
+    stamp: stamp,
   );
 }
 

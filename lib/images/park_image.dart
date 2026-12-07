@@ -34,6 +34,7 @@ class ParkImage extends ImageProvider<ParkImage> {
     this.localPath,
     this.crop = false,
     this.translatedPath,
+    this.translatedStamp = 0,
   });
 
   /// A direct image (cover, thumbnail or page with a known URL).
@@ -63,6 +64,7 @@ class ParkImage extends ImageProvider<ParkImage> {
     PageImage page, {
     bool crop = false,
     String? translatedPath,
+    int translatedStamp = 0,
   }) {
     final m = SourceManager.instance.manifest(source);
     if (page.url.startsWith('file://')) {
@@ -72,6 +74,7 @@ class ParkImage extends ImageProvider<ParkImage> {
         transform: page.transform,
         crop: crop,
         translatedPath: translatedPath,
+        translatedStamp: translatedStamp,
       );
     }
     return ParkImage(
@@ -92,6 +95,7 @@ class ParkImage extends ImageProvider<ParkImage> {
       highPriority: true,
       crop: crop,
       translatedPath: translatedPath,
+      translatedStamp: translatedStamp,
     );
   }
 
@@ -113,6 +117,11 @@ class ParkImage extends ImageProvider<ParkImage> {
   /// [crop] still applies. When it cannot be read, it is deleted and the original is
   /// shown. Does not change [identity].
   final String? translatedPath;
+
+  /// Version of the file at [translatedPath] (size and modification time). A redo that
+  /// renames a new file over the same path changes it, so the image cache decodes the
+  /// new file. Ignored when [translatedPath] is null.
+  final int translatedStamp;
 
   String get identity =>
       localPath ?? decryption?.cacheKey(cacheKey ?? url) ?? cacheKey ?? url;
@@ -355,12 +364,13 @@ class ParkImage extends ImageProvider<ParkImage> {
       other.identity == identity &&
       other.crop == crop &&
       other.translatedPath == translatedPath &&
+      (translatedPath == null || other.translatedStamp == translatedStamp) &&
       mapEquals(other.transform, transform);
 
   @override
   int get hashCode => translatedPath == null
       ? Object.hash(source, identity, crop)
-      : Object.hash(source, identity, crop, translatedPath);
+      : Object.hash(source, identity, crop, translatedPath, translatedStamp);
 
   @override
   String toString() => 'ParkImage($source, $identity)';

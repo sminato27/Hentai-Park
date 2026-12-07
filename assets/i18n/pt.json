@@ -2127,5 +2127,7 @@
   "翻译文字": "Traduzindo texto",
   "绘制译文": "Desenhando tradução",
   "翻译失败": "Falha na tradução",
-  "点按重试": "Toque para tentar de novo"
+  "点按重试": "Toque para tentar de novo",
+  "翻译被系统中断，请稍后重试": "O sistema interrompeu a tradução. Tente de novo mais tarde",
+  "存储空间不足，无法下载模型": "Sem espaço de armazenamento para baixar os modelos"
 }

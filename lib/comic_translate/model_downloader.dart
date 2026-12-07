@@ -90,13 +90,38 @@ class ComicModelDownloader {
   }
 
   /// Downloads one file. A valid existing file is kept; an interrupted `.part` is
-  /// resumed. Cancellation and network errors keep the `.part` for a later resume.
+  /// resumed. Cancellation and network errors keep the `.part` for a later resume;
+  /// a full disk fails with [ComicErrorKind.diskFull].
   Future<void> download(
     ComicModelFile model,
     Directory dir, {
     required CancelToken cancelToken,
     void Function(int received, int total)? onProgress,
   }) async {
+    try {
+      await _download(model, dir, cancelToken, onProgress);
+    } on FileSystemException catch (error) {
+      if (isDiskFull(error)) {
+        throw ComicTranslateError.of(ComicErrorKind.diskFull);
+      }
+      rethrow;
+    }
+  }
+
+  /// ENOSPC (28) on Android/Linux/macOS; ERROR_HANDLE_DISK_FULL (39) and
+  /// ERROR_DISK_FULL (112) on Windows.
+  static bool isDiskFull(Object error) {
+    if (error is! FileSystemException) return false;
+    final code = error.osError?.errorCode;
+    return Platform.isWindows ? code == 39 || code == 112 : code == 28;
+  }
+
+  Future<void> _download(
+    ComicModelFile model,
+    Directory dir,
+    CancelToken cancelToken,
+    void Function(int received, int total)? onProgress,
+  ) async {
     await dir.create(recursive: true);
     final target = File(p.join(dir.path, model.fileName));
     if (await target.exists()) {
@@ -265,8 +290,11 @@ class ComicModelDownloader {
       } on ComicTranslateError {
         _checkCancelled(token);
         rethrow;
-      } catch (_) {
+      } catch (error) {
         _checkCancelled(token);
+        if (isDiskFull(error)) {
+          throw ComicTranslateError.of(ComicErrorKind.diskFull);
+        }
         throw _failed();
       } finally {
         await cancellation.cancel();
