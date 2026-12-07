@@ -11,16 +11,21 @@ const publicChinese = {
   'safe haven': '安全庇护所', refuge: '避难所', beast: '野兽', monster: '怪物',
   power: '力量', ability: '能力', 'magical forest': '魔法森林', forest: '森林', magic: '魔法',
 };
-const locales = [
+const allLocales = [
   ['zh-Hans', 'zh-CN'],
   ['zh-Hant', 'zh-TW'],
   ['ja', 'ja'],
   ['ko', 'ko'],
   ['en', 'en'],
   ['es', 'es'],
+  ['pt', 'pt'],
   ['ru', 'ru'],
   ['ar', 'ar'],
 ];
+const only = process.env.ONLY_LOCALES
+  ? new Set(process.env.ONLY_LOCALES.split(',').map((item) => item.trim()).filter(Boolean))
+  : null;
+const locales = only ? allLocales.filter(([locale]) => only.has(locale)) : allLocales;
 
 const terms = Object.entries(source.tags)
   .filter(([key]) => namespaces.has(key.split(':', 1)[0]))
