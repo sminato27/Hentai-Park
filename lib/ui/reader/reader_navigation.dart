@@ -85,6 +85,7 @@ mixin _ReaderNavigation on _ReaderBase {
 
   void _setPage(int page) {
     setState(() => _page = page);
+    _translate?.setVisiblePage(page);
     _preload();
     _saveTimer?.cancel();
     _saveTimer = Timer(const Duration(milliseconds: 800), _saveProgress);

@@ -1,7 +1,8 @@
 part of 'reader_page.dart';
 
 /// The vertical strip, paged spreads and the error, loading and empty states.
-mixin _ReaderViews on _ReaderBase, _ReaderNavigation, _ReaderInput {
+mixin _ReaderViews
+    on _ReaderBase, _ReaderNavigation, _ReaderTranslate, _ReaderInput {
   Color get _background => switch (_settings.readerBackground) {
     'white' => Colors.white,
     'gray' => ReaderPalette.gray,
@@ -88,14 +89,17 @@ mixin _ReaderViews on _ReaderBase, _ReaderNavigation, _ReaderInput {
                 onNext: _nextChapter,
               );
             }
-            final image = ReaderImage(
-              key: ValueKey('v-$_chapterId-$i-${_settings.readerCrop}'),
-              provider: _provider(i),
-              index: i,
-              knownAspect: _aspects[i],
-              onAspect: (a) {
-                if (mounted && generation == _loadGeneration) _aspects[i] = a;
-              },
+            final image = _withTranslateBadge(
+              i,
+              ReaderImage(
+                key: ValueKey('v-$_chapterId-$i-${_settings.readerCrop}'),
+                provider: _provider(i),
+                index: i,
+                knownAspect: _aspects[i],
+                onAspect: (a) {
+                  if (mounted && generation == _loadGeneration) _aspects[i] = a;
+                },
+              ),
             );
             return gap > 0
                 ? Padding(
@@ -111,17 +115,20 @@ mixin _ReaderViews on _ReaderBase, _ReaderNavigation, _ReaderInput {
 
   Widget _pageImage(int i, {Alignment alignment = Alignment.center}) {
     final generation = _loadGeneration;
-    return ReaderImage(
-      key: ValueKey('p-$_chapterId-$i-${_settings.readerCrop}'),
-      provider: _provider(i),
-      index: i,
-      knownAspect: _aspects[i],
-      fit: BoxFit.contain,
-      fillHeight: true,
-      alignment: alignment,
-      onAspect: (a) {
-        if (mounted && generation == _loadGeneration) _onAspect(i, a);
-      },
+    return _withTranslateBadge(
+      i,
+      ReaderImage(
+        key: ValueKey('p-$_chapterId-$i-${_settings.readerCrop}'),
+        provider: _provider(i),
+        index: i,
+        knownAspect: _aspects[i],
+        fit: BoxFit.contain,
+        fillHeight: true,
+        alignment: alignment,
+        onAspect: (a) {
+          if (mounted && generation == _loadGeneration) _onAspect(i, a);
+        },
+      ),
     );
   }
 

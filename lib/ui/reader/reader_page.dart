@@ -9,6 +9,8 @@ import 'package:gal/gal.dart';
 import 'package:path/path.dart' as p;
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 
+import '../../comic_translate/models.dart';
+import '../../comic_translate/session.dart';
 import '../../core/app_lock.dart';
 import '../../core/localization.dart';
 import '../../core/models.dart';
@@ -31,12 +33,15 @@ import 'reader_image.dart';
 import 'reader_input_policy.dart';
 import 'reader_layout.dart';
 import 'reader_settings_sheet.dart';
+import 'reader_translate_badge.dart';
+import 'reader_translate_sheet.dart';
 import 'reader_views.dart';
 import 'reader_zoom.dart';
 
 part 'reader_input.dart';
 part 'reader_navigation.dart';
 part 'reader_page_views.dart';
+part 'reader_translate.dart';
 
 class ReaderPage extends StatefulWidget {
   const ReaderPage({
@@ -84,8 +89,10 @@ abstract class _ReaderBase extends State<ReaderPage> {
   Timer? _saveTimer;
   CancelToken? _request;
   late final _preloader = PagePreloader((index, token) async {
-    await _provider(index)
-        .loadBytes(cancelToken: token, priority: ImagePriority.preload);
+    await _provider(
+      index,
+      original: true,
+    ).loadBytes(cancelToken: token, priority: ImagePriority.preload);
   });
 
   String get _source => widget.work.source;
@@ -96,20 +103,30 @@ abstract class _ReaderBase extends State<ReaderPage> {
   bool get _paged => _mode != ReaderMode.vertical;
   bool get _rtl => _mode == ReaderMode.rightToLeft;
 
-  ParkImage _provider(int i) => ParkImage.page(
+  ParkImage _provider(int i, {bool original = false}) => ParkImage.page(
     _source,
     widget.work.id,
     _chapterId,
     i,
     _pages![i],
     crop: _settings.readerCrop,
+    translatedPath: original ? null : _translate?.translatedPathOf(i),
   );
+
+  /// Comic translation of this reader; null until the user first uses it (or it starts on
+  /// open), so a reader without it pays nothing.
+  ComicTranslateSession? _translate;
 
   Future<void> _load({int startPage});
 }
 
 class _ReaderPageState extends _ReaderBase
-    with WidgetsBindingObserver, _ReaderNavigation, _ReaderInput, _ReaderViews {
+    with
+        WidgetsBindingObserver,
+        _ReaderNavigation,
+        _ReaderTranslate,
+        _ReaderInput,
+        _ReaderViews {
   late final _device = ReaderDeviceSession(
     onVolume: (d) {
       if (mounted && readerInputAvailable(context)) d > 0 ? _next() : _prev();
@@ -122,6 +139,7 @@ class _ReaderPageState extends _ReaderBase
     WidgetsBinding.instance.addObserver(this);
     AppLock.instance.addListener(_configureDevice);
     _load(startPage: widget.startPage);
+    _startTranslateIfAuto();
     _zoom.addListener(() {
       final z = _zoom.value.getMaxScaleOnAxis() > 1.01;
       if (z != _zoomed) setState(() => _zoomed = z);
@@ -155,6 +173,7 @@ class _ReaderPageState extends _ReaderBase
     _saveTimer?.cancel();
     _positions.itemPositions.removeListener(_onScroll);
     _device.dispose();
+    _disposeTranslate();
     _watched.removeListener(_onSettings);
     if (_desktopFullscreen) {
       unawaited(PlatformBridge.applyVideoFullscreen(false));
@@ -183,6 +202,7 @@ class _ReaderPageState extends _ReaderBase
   }
 
   void _configureDevice() {
+    _syncTranslatePause();
     _device.synchronize(
       active: readerInputAvailable(context),
       keepScreenOn: _settings.keepScreenOn,
@@ -203,6 +223,7 @@ class _ReaderPageState extends _ReaderBase
     _positions = ItemPositionsListener.create();
     _positionStorage = PageStorageBucket();
     _positions.itemPositions.addListener(_onScroll);
+    _detachTranslate(startPage);
     setState(() {
       _pages = null;
       _page = startPage;
@@ -242,6 +263,8 @@ class _ReaderPageState extends _ReaderBase
         initialPage: spreadIndexOf(_spreads, start),
         keepPage: false,
       );
+      _pages = pages;
+      _attachTranslate();
       setState(() {
         _pages = pages;
         _page = start;
@@ -331,6 +354,12 @@ class _ReaderPageState extends _ReaderBase
                     ),
                 ],
               ),
+              if (PlatformCapabilities.comicTranslation)
+                IconButton(
+                  tooltip: tr('漫画翻译'),
+                  icon: const Icon(Icons.translate_rounded),
+                  onPressed: _openTranslateSheet,
+                ),
               IconButton(
                 tooltip: tr('阅读设置'),
                 icon: const Icon(Icons.tune_rounded),

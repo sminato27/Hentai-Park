@@ -3,7 +3,9 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 
+import '../../comic_translate/translate_service.dart';
 import '../../core/localization.dart';
+import '../../core/platform_capabilities.dart';
 import '../../core/storage.dart';
 import '../../engine/cookie_store.dart';
 import '../../engine/home_cache.dart';
@@ -30,6 +32,8 @@ class _StoragePageState extends State<StoragePage> {
   int? _homeCache;
   int? _database;
   int? _backups;
+  int? _comicModels;
+  int? _comicCache;
   Map<String, int>? _downloads; // source → bytes
   bool _busy = false;
   bool _measureFailed = false;
@@ -95,8 +99,25 @@ class _StoragePageState extends State<StoragePage> {
       downloads[t.item.source] =
           (downloads[t.item.source] ?? 0) + await _dirSize(t.directory);
     }
+    int? comicModels, comicCache;
+    if (PlatformCapabilities.comicTranslation) {
+      // Only here and in the comic translation settings: the storage page asks the channel.
+      final service = ComicTranslateService.instance;
+      try {
+        comicModels = await (await service.models())?.sizeOnDisk() ?? 0;
+      } catch (_) {
+        comicModels = 0;
+      }
+      try {
+        comicCache = await service.cacheSize();
+      } catch (_) {
+        comicCache = 0;
+      }
+    }
     if (!mounted || generation != _measureGeneration) return;
     setState(() {
+      _comicModels = comicModels;
+      _comicCache = comicCache;
       _cache = cache;
       _homeCache = homeCache;
       _database = db;
@@ -182,6 +203,20 @@ class _StoragePageState extends State<StoragePage> {
     );
   }
 
+  Future<void> _removeComicModels() async {
+    final ok = await confirmAction(
+      context,
+      title: tr('删除漫画翻译模型？'),
+      message: tr('删除后需要重新下载才能翻译。'),
+      confirmLabel: tr('删除'),
+      destructive: true,
+    );
+    if (!ok) return;
+    await _run(() async {
+      await (await ComicTranslateService.instance.models())?.remove();
+    }, '');
+  }
+
   @override
   Widget build(BuildContext context) {
     String size(int? v) => v == null ? tr('计算中…') : formatBytes(v);
@@ -264,6 +299,47 @@ class _StoragePageState extends State<StoragePage> {
                   ),
                 ],
               ),
+              if (PlatformCapabilities.comicTranslation)
+                RowGroup(
+                  title: tr('漫画翻译'),
+                  children: [
+                    ListTile(
+                      leading: const Icon(Icons.translate_rounded),
+                      title: SelectionContainer.disabled(
+                        child: Text(tr('漫画翻译模型')),
+                      ),
+                      subtitle: SelectionContainer.disabled(
+                        child: Text(size(_comicModels)),
+                      ),
+                      trailing: SelectionContainer.disabled(
+                        child: OutlinedButton(
+                          onPressed: (_comicModels ?? 0) == 0
+                              ? null
+                              : _removeComicModels,
+                          child: Text(tr('删除')),
+                        ),
+                      ),
+                    ),
+                    ListTile(
+                      leading: const Icon(Icons.cached_rounded),
+                      title: SelectionContainer.disabled(
+                        child: Text(tr('漫画翻译缓存')),
+                      ),
+                      subtitle: SelectionContainer.disabled(
+                        child: Text(size(_comicCache)),
+                      ),
+                      trailing: SelectionContainer.disabled(
+                        child: OutlinedButton(
+                          onPressed: () => _run(
+                            ComicTranslateService.instance.clearCache,
+                            tr('缓存已清除'),
+                          ),
+                          child: Text(tr('清除')),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               RowGroup(
                 title: tr('下载'),
                 children: [

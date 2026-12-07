@@ -1,7 +1,7 @@
 part of 'reader_page.dart';
 
 /// Taps, keys and the long-press page menu (save or share a page).
-mixin _ReaderInput on _ReaderBase, _ReaderNavigation {
+mixin _ReaderInput on _ReaderBase, _ReaderNavigation, _ReaderTranslate {
   Future<void> _setDesktopFullscreen(bool enabled) async {
     final previous = _desktopFullscreen;
     _desktopFullscreen = enabled;
@@ -141,8 +141,26 @@ mixin _ReaderInput on _ReaderBase, _ReaderNavigation {
   }
 
   Future<void> _pageMenu(int index) async {
-    final action = await showPageActions(context, index);
+    final translate = PlatformCapabilities.comicTranslation;
+    final session = _translate;
+    final action = await showPageActions(
+      context,
+      index,
+      translate: translate,
+      translated:
+          session?.stateOf(index).status == ComicPageStatus.done &&
+          session!.showTranslated,
+      showsOriginal: session?.showsOriginal(index) ?? false,
+    );
     if (action == null || !mounted) return;
+    if (action == PageAction.translate) {
+      await _translateFromMenu(index);
+      return;
+    }
+    if (action == PageAction.toggleOriginal) {
+      _translate?.setShowOriginal(index, !_translate!.showsOriginal(index));
+      return;
+    }
     try {
       final bytes = await _provider(index).displayBytes();
       final ext = _imageExtension(bytes);

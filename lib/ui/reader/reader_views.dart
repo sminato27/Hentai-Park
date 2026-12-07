@@ -60,45 +60,65 @@ class ReaderFilters extends StatelessWidget {
   }
 }
 
-enum PageAction { share, save }
+enum PageAction { share, save, translate, toggleOriginal }
 
-/// What to do with one page (long press).
-Future<PageAction?> showPageActions(BuildContext context, int index) =>
-    showAdaptiveSheet<PageAction>(
-      context: context,
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                Gap.page,
-                Gap.m,
-                Gap.page,
-                Gap.xs,
-              ),
-              child: Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: Text(
-                  tr('第 {value0} 页', {'value0': index + 1}),
-                  style: Theme.of(ctx).textTheme.titleMedium,
-                ),
-              ),
+/// What to do with one page (long press). [translate] adds the comic translation actions;
+/// [translated] means the page has a translation, [showsOriginal] that the original is shown.
+Future<PageAction?> showPageActions(
+  BuildContext context,
+  int index, {
+  bool translate = false,
+  bool translated = false,
+  bool showsOriginal = false,
+}) => showAdaptiveSheet<PageAction>(
+  context: context,
+  builder: (ctx) => SafeArea(
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(Gap.page, Gap.m, Gap.page, Gap.xs),
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: Text(
+              tr('第 {value0} 页', {'value0': index + 1}),
+              style: Theme.of(ctx).textTheme.titleMedium,
             ),
-            ListTile(
-              leading: const Icon(Icons.share_rounded),
-              title: SelectionContainer.disabled(child: Text(tr('分享图片'))),
-              onTap: () => Navigator.pop(ctx, PageAction.share),
-            ),
-            ListTile(
-              leading: const Icon(Icons.save_alt_rounded),
-              title: SelectionContainer.disabled(child: Text(tr('保存到相册'))),
-              onTap: () => Navigator.pop(ctx, PageAction.save),
-            ),
-          ],
+          ),
         ),
-      ),
-    );
+        ListTile(
+          leading: const Icon(Icons.share_rounded),
+          title: SelectionContainer.disabled(child: Text(tr('分享图片'))),
+          onTap: () => Navigator.pop(ctx, PageAction.share),
+        ),
+        ListTile(
+          leading: const Icon(Icons.save_alt_rounded),
+          title: SelectionContainer.disabled(child: Text(tr('保存到相册'))),
+          onTap: () => Navigator.pop(ctx, PageAction.save),
+        ),
+        if (translate) ...[
+          ListTile(
+            leading: const Icon(Icons.translate_rounded),
+            title: SelectionContainer.disabled(
+              child: Text(translated ? tr('重新翻译此页') : tr('翻译此页')),
+            ),
+            onTap: () => Navigator.pop(ctx, PageAction.translate),
+          ),
+          if (translated)
+            ListTile(
+              leading: Icon(
+                showsOriginal ? Icons.translate_rounded : Icons.image_outlined,
+              ),
+              title: SelectionContainer.disabled(
+                child: Text(showsOriginal ? tr('显示译图') : tr('显示原图')),
+              ),
+              onTap: () => Navigator.pop(ctx, PageAction.toggleOriginal),
+            ),
+        ],
+      ],
+    ),
+  ),
+);
 
 /// Shows the left or right half of a wide page, scaled to fill the screen height.
 class HalfPage extends StatelessWidget {

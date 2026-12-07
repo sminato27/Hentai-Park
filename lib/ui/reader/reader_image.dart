@@ -53,17 +53,31 @@ class _ReaderImageState extends State<ReaderImage> {
   @override
   void didUpdateWidget(ReaderImage old) {
     super.didUpdateWidget(old);
-    if (old.provider != widget.provider) _resolve();
+    if (old.provider != widget.provider) {
+      _resolve(
+        keepFrame: _onlyTranslationChanged(old.provider, widget.provider),
+      );
+    }
   }
 
-  void _resolve() {
+  /// Switching between the original and the translated page of the same image keeps the
+  /// current frame on screen until the other one is decoded.
+  static bool _onlyTranslationChanged(ParkImage a, ParkImage b) =>
+      a.translatedPath != b.translatedPath &&
+      a.source == b.source &&
+      a.identity == b.identity &&
+      a.crop == b.crop;
+
+  void _resolve({bool keepFrame = false}) {
     final stream = widget.provider.resolve(
       createLocalImageConfiguration(context),
     );
     if (stream.key == _stream?.key) return;
     _stream?.removeListener(_listener);
-    _info?.dispose();
-    _info = null;
+    if (!keepFrame) {
+      _info?.dispose();
+      _info = null;
+    }
     _error = null;
     _stream = stream..addListener(_listener);
   }

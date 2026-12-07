@@ -12,6 +12,7 @@ import '../library/category_manage_page.dart';
 import '../library/download_settings.dart';
 import '../nav.dart';
 import '../theme.dart';
+import 'comic_translate_settings_page.dart';
 import 'settings_rows.dart';
 
 // 阅读，以及书架与下载（更新策略、下载并发与分类管理）。
@@ -45,6 +46,14 @@ List<Widget> readingSettings(BuildContext context, AppSettings s) => [
         value: s.keepScreenOn,
         onChanged: (v) => s.keepScreenOn = v,
       ),
+      if (PlatformCapabilities.comicTranslation)
+        ListRow(
+          title: tr('漫画翻译'),
+          titleMaxLines: null,
+          subtitle: tr('在本机识别日文漫画文字并翻译'),
+          trailing: const Icon(Icons.chevron_right_rounded),
+          onTap: () => Nav.push(context, const ComicTranslateSettingsPage()),
+        ),
     ],
   ),
   RowGroup(
