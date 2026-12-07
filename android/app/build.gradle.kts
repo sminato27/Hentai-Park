@@ -55,6 +55,8 @@ android {
     buildTypes {
         release {
             signingConfig = if (verifyUnsignedBuild) null else signingConfigs.findByName("release")
+            // ONNX Runtime (comic translation) is reached from JNI; keep its Java API unrenamed.
+            proguardFiles("proguard-rules.pro")
         }
     }
 }
@@ -79,4 +81,6 @@ dependencies {
     implementation("androidx.media3:media3-muxer:1.9.2")
     // AppCompat themes are required by local_auth's biometric prompt (FlutterFragmentActivity).
     implementation("androidx.appcompat:appcompat:1.7.0")
+    // On-device comic translation (detector + manga-ocr); loaded only when the feature runs.
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.22.0")
 }

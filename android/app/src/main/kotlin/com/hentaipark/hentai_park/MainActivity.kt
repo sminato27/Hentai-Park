@@ -5,6 +5,7 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -22,6 +23,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import com.hentaipark.hentai_park.comic.android.ComicTranslateChannel
 import com.pichillilorenzo.flutter_inappwebview_android.InAppWebViewFlutterPlugin
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -35,6 +37,7 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterFragmentActivity() {
     private var channel: MethodChannel? = null
     private var mediaRemuxer: MediaRemuxer? = null
+    private var comicTranslate: ComicTranslateChannel? = null
     private var interceptVolume = false
     private var launchPayload: String? = null
     private var videoBrightness: Float? = null
@@ -110,6 +113,9 @@ class MainActivity : FlutterFragmentActivity() {
         downloadsChannel = DownloadService.attach(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         mediaRemuxer?.shutdown()
         mediaRemuxer = MediaRemuxer(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
+        // Registers the handler only; ONNX Runtime loads on the first analyze/render.
+        comicTranslate?.shutdown()
+        comicTranslate = ComicTranslateChannel(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         launchPayload = intent?.getStringExtra(EXTRA_PAYLOAD)
         val webVideoProfiles = WebVideoProfiles(flutterEngine)
         val webGameProfiles = WebGameProfiles(flutterEngine)
@@ -321,7 +327,17 @@ class MainActivity : FlutterFragmentActivity() {
         if (SubscriptionJob.foreground === channel) SubscriptionJob.foreground = null
         mediaRemuxer?.shutdown()
         mediaRemuxer = null
+        // Cancels and enqueues the session close on park-comic; never blocks the main thread.
+        comicTranslate?.shutdown()
+        comicTranslate = null
         super.cleanUpFlutterEngine(flutterEngine)
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        // Enqueued release of the ONNX sessions (hundreds of MB); nothing is closed on this thread.
+        @Suppress("DEPRECATION")
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) comicTranslate?.trimMemory()
     }
 
     override fun onNewIntent(intent: Intent) {
