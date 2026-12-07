@@ -27,8 +27,8 @@ Future<void> showReaderTranslateSheet(
   ),
 );
 
-/// Show translation, translate or cancel, target language, translate on open, the models
-/// and the privacy notice.
+/// Show translation, translate or cancel, source and target language, translate on open,
+/// the models (Japanese and Chinese pack) and the privacy notice.
 class ReaderTranslatePanel extends StatefulWidget {
   const ReaderTranslatePanel({
     super.key,
@@ -183,6 +183,7 @@ class _ReaderTranslatePanelState extends State<ReaderTranslatePanel> {
           value: session.showTranslated,
           onChanged: (v) => session.showTranslated = v,
         ),
+        ComicTranslateSourceChoice(session: session),
         ComicTranslateTargetChoice(session: session),
         ComicTranslateAutoSwitch(session: session),
         const Divider(indent: Gap.page, endIndent: Gap.page),
@@ -197,6 +198,17 @@ class _ReaderTranslatePanelState extends State<ReaderTranslatePanel> {
           ),
         ),
         const ComicModelSection(),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(Gap.page, Gap.m, Gap.page, 0),
+          child: Text(
+            tr('中文识别模型'),
+            style: context.text.labelLarge?.copyWith(
+              color: c.onSurfaceVariant,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+        const ComicModelSection(pack: ComicModelPack.chinese),
       ],
     );
   }

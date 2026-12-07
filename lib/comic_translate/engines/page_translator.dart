@@ -24,6 +24,7 @@ class PageRequest {
     required this.items,
   });
 
+  /// Language the page was read in (`PageAnalysis.ocrLang`).
   final ComicLang source;
 
   /// Google language code from `PublicContract.translationLanguages`.

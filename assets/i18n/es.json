@@ -2097,7 +2097,7 @@
   "模型文件校验失败，请重新下载": "Falló la verificación del archivo del modelo. Vuelve a descargarlo",
   "模型下载失败，请检查网络后重试": "Falló la descarga del modelo. Revisa la red e inténtalo de nuevo",
   "漫画翻译": "Traducción de cómics",
-  "在本机识别日文漫画文字并翻译": "Reconoce y traduce el texto de cómics japoneses en el dispositivo",
+  "在本机识别日文和中文漫画文字并翻译": "Reconoce y traduce el texto de cómics japoneses y chinos en el dispositivo",
   "翻译此页": "Traducir esta página",
   "重新翻译此页": "Volver a traducir esta página",
   "显示原图": "Mostrar original",
@@ -2118,7 +2118,7 @@
   "删除后需要重新下载才能翻译。": "Tendrás que volver a descargarlos para traducir.",
   "漫画翻译模型": "Modelos de traducción de cómics",
   "漫画翻译缓存": "Caché de traducción de cómics",
-  "识别出的页面文字会发送到谷歌翻译；页面图片不会上传，文字识别和绘制都在本机完成。目前只支持日文原文。": "El texto reconocido de la página se envía a Google Translate. Las imágenes de la página no se suben; el reconocimiento de texto y el dibujo se hacen en el dispositivo. Por ahora solo se admite texto original en japonés.",
+  "识别出的页面文字会发送到谷歌翻译；页面图片不会上传，文字识别和绘制都在本机完成。目前支持日文和中文原文。": "El texto reconocido de la página se envía a Google Translate. Las imágenes de la página no se suben; el reconocimiento de texto y el dibujo se hacen en el dispositivo. Se admite texto original en japonés y chino.",
   "此设备内存较少，翻译可能很慢或失败": "Este dispositivo tiene poca memoria; la traducción puede ser lenta o fallar",
   "排队中": "En cola",
   "读取图片": "Leyendo imagen",
@@ -2129,5 +2129,10 @@
   "翻译失败": "Falló la traducción",
   "点按重试": "Toca para reintentar",
   "翻译被系统中断，请稍后重试": "El sistema interrumpió la traducción. Inténtalo de nuevo más tarde",
-  "存储空间不足，无法下载模型": "No hay espacio de almacenamiento suficiente para descargar los modelos"
+  "存储空间不足，无法下载模型": "No hay espacio de almacenamiento suficiente para descargar los modelos",
+  "原文语言": "Idioma original",
+  "自动：按页面文字判断。以假名为主用日文；几乎没有假名、只有横排汉字时用中文（中文需要先下载中文识别模型）": "Automático: decide según el texto de la página. Con predominio de kana usa japonés; con casi ningún kana, solo con ideogramas y en líneas horizontales, usa chino (el chino requiere descargar antes el modelo de reconocimiento de chino)",
+  "中文识别模型": "Modelo de reconocimiento de chino",
+  "删除中文识别模型？": "¿Eliminar el modelo de reconocimiento de chino?",
+  "这一页是中文，请先下载中文识别模型": "Esta página está en chino. Descarga primero el modelo de reconocimiento de chino"
 }

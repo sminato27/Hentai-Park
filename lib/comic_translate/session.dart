@@ -31,8 +31,12 @@ class ComicTranslateSession extends ChangeNotifier {
     bool? incognito,
     String? target,
     bool? autoTranslate,
+    ComicSourceMode? source,
     this._engine,
   }) : _service = service ?? ComicTranslateService.instance,
+       _source =
+           source ??
+           ComicSourceMode.fromCode(AppSettings.instance.comicTranslateSource),
        _incognito = incognito ?? AppSettings.instance.incognito,
        _target =
            target ??
@@ -82,6 +86,12 @@ class ComicTranslateSession extends ChangeNotifier {
 
   ComicTranslateCache? _cache;
   String _target;
+  ComicSourceMode _source;
+
+  /// Language an `auto` analysis decided on (`ocrDecided`); sent as `langHint` for
+  /// the following pages so short webtoon slices keep the same OCR. Not part of
+  /// any cache key.
+  ComicLang? _langHint;
   bool _auto;
   bool _autoChecked = false;
   bool _autoReady = false;
@@ -111,6 +121,21 @@ class ComicTranslateSession extends ChangeNotifier {
     _queueWindow();
     notifyListeners();
   }
+
+  /// Requested OCR. Changing it drops finished pages (their analysis and render
+  /// belong to the old mode), forgets the `auto` hint and re-queues automatic pages.
+  ComicSourceMode get source => _source;
+  set source(ComicSourceMode value) {
+    if (value == _source) return;
+    _source = value;
+    _langHint = null;
+    _resetPages();
+    _queueWindow();
+    notifyListeners();
+  }
+
+  /// The `auto` hint currently sent with each analysis, or null.
+  ComicLang? get langHint => _langHint;
 
   bool get autoTranslate => _auto;
   set autoTranslate(bool value) {
@@ -289,6 +314,10 @@ class ComicTranslateSession extends ChangeNotifier {
   ) async {
     final generation = _generation;
     final target = _target;
+    final source = _source;
+    // A forced redo must not carry the hint, so a wrong one can be corrected.
+    final force = _force.remove(index);
+    final hint = source == ComicSourceMode.auto && !force ? _langHint : null;
     bool current() => !_disposed && generation == _generation;
     void update(ComicPageState state) {
       if (!current()) return;
@@ -302,7 +331,6 @@ class ComicTranslateSession extends ChangeNotifier {
         stage: ComicStage.decode,
       ),
     );
-    final force = _force.remove(index);
     try {
       final bytes = await _pageBytes(index, token);
       if (token.isCancelled) {
@@ -317,7 +345,18 @@ class ComicTranslateSession extends ChangeNotifier {
         cancelToken: token,
         priority: priority,
         engine: _engine,
+        mode: source,
+        langHint: hint,
         force: force,
+        onAnalysis: (analysis) {
+          // Only a decided `auto` result locks the language; undecided ones (no
+          // readable text, SFX only) never set or clear it.
+          if (current() &&
+              source == ComicSourceMode.auto &&
+              analysis.ocrDecided) {
+            _langHint = analysis.ocrLang;
+          }
+        },
         onProgress: (stage, done, total) => update(
           ComicPageState(
             status: ComicPageStatus.working,
@@ -368,6 +407,14 @@ class ComicTranslateSession extends ChangeNotifier {
         _retries.remove(index);
         failure = ComicTranslateError.of(ComicErrorKind.interrupted);
       }
+      // A vanished or invalid Chinese pack must not leave the hint on zh, or every
+      // following page would fail the same way.
+      if (failure is ComicTranslateError &&
+          (failure.kind == ComicErrorKind.zhPackMissing ||
+              (failure.kind == ComicErrorKind.modelInvalid &&
+                  failure.zhModel))) {
+        _langHint = null;
+      }
       AppLog.error(failure, event: 'comic_translate', stack: stack);
       update(ComicPageState(status: ComicPageStatus.failed, error: failure));
     }
@@ -387,6 +434,7 @@ class ComicTranslateSession extends ChangeNotifier {
     if (_disposed) return;
     _disposed = true;
     _live--;
+    _langHint = null;
     _queue.dispose();
     for (final file in _pins.values) {
       _cache?.release(file);

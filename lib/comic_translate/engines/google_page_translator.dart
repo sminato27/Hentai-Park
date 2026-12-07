@@ -45,7 +45,7 @@ class GooglePageTranslator implements PageTranslator {
   String get id => 'google';
 
   @override
-  String get fingerprint => 'google:1';
+  String get fingerprint => 'google:2';
 
   @override
   bool get online => true;
@@ -90,7 +90,7 @@ class GooglePageTranslator implements PageTranslator {
           final reply = await _send(
             encodeBatch(texts),
             request.target,
-            request.source.code,
+            request.source.googleSource,
             cancelToken,
           );
           parts = decodeBatch(reply, batch.length);
@@ -106,7 +106,7 @@ class GooglePageTranslator implements PageTranslator {
             (await _send(
               text.replaceAll(RegExp(r'\s*\n\s*'), ' ').trim(),
               request.target,
-              request.source.code,
+              request.source.googleSource,
               cancelToken,
             )).trim(),
           );

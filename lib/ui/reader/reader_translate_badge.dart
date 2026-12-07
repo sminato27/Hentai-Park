@@ -15,11 +15,13 @@ String comicStageLabel(ComicStage? stage) => switch (stage) {
   ComicStage.render => tr('绘制译文'),
 };
 
-/// Whether a failed page needs the models (download or re-download) instead of a retry.
+/// Whether a failed page needs the models (download or re-download, including the
+/// Chinese pack) instead of a retry.
 bool comicNeedsModels(SourceError? error) =>
     error is ComicTranslateError &&
     (error.kind == ComicErrorKind.notReady ||
-        error.kind == ComicErrorKind.modelInvalid);
+        error.kind == ComicErrorKind.modelInvalid ||
+        error.kind == ComicErrorKind.zhPackMissing);
 
 /// Translation state of one page, drawn in its top corner. Only built when the reader has a
 /// translation session; an idle page shows nothing.

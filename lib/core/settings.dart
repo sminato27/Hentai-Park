@@ -74,6 +74,7 @@ enum SettingsDomain {
     'readerGap',
     'comicTranslateTarget',
     'comicTranslateAuto',
+    'comicTranslateSource',
   }),
   novel({
     'novelAnimate',
@@ -359,6 +360,7 @@ class AppSettings extends ChangeNotifier {
   /// Keys the comic reader renders from.
   static const readerKeys = {
     'comicTranslateAuto',
+    'comicTranslateSource',
     'comicTranslateTarget',
     'keepScreenOn',
     'preloadPages',
@@ -566,6 +568,10 @@ class AppSettings extends ChangeNotifier {
   /// Translate comic pages automatically when the reader opens (Android only).
   bool get comicTranslateAuto => _get('comicTranslateAuto', false);
   set comicTranslateAuto(bool v) => _set('comicTranslateAuto', v);
+
+  /// OCR used for comic translation: 'auto' (per page), 'ja' or 'zh'.
+  String get comicTranslateSource => _get('comicTranslateSource', 'auto');
+  set comicTranslateSource(String v) => _set('comicTranslateSource', v);
 
   bool get readerCrop => _get('readerCrop', false);
   set readerCrop(bool v) => _set('readerCrop', v);

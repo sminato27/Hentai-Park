@@ -36,7 +36,9 @@ class ComicTranslateService {
     this._engine,
     this._supported,
     List<ComicModelFile>? modelFiles,
-  }) : _modelFiles = modelFiles ?? ComicModelCatalog.files;
+    List<ComicModelFile>? zhModelFiles,
+  }) : _modelFiles = modelFiles ?? ComicModelCatalog.files,
+       _zhModelFiles = zhModelFiles ?? ComicModelCatalog.zhFiles;
 
   static ComicTranslateService? _instance;
   static ComicTranslateService get instance =>
@@ -48,10 +50,12 @@ class ComicTranslateService {
   final PageTranslator Function()? _engine;
   final bool? _supported;
   final List<ComicModelFile> _modelFiles;
+  final List<ComicModelFile> _zhModelFiles;
 
   Future<ComicNativeInfo?>? _init;
   ComicNativeInfo? _info;
   ComicModelStore? _models;
+  ComicModelStore? _zhModels;
   ComicTranslateCache? _cache;
   PageTranslator? _defaultEngine;
   Future<void>? _purge;
@@ -107,6 +111,21 @@ class ComicTranslateService {
       directory: Directory(info.modelsDir),
       downloader: _downloader,
       files: _modelFiles,
+    );
+    if (!store.checked) await store.refresh();
+    return store;
+  }
+
+  /// Store of the optional Chinese OCR pack ([ComicModelCatalog.zhFiles]), in the
+  /// same directory as [models] but with its own status, progress, download and
+  /// removal. The Japanese pipeline never depends on it.
+  Future<ComicModelStore?> zhModels() async {
+    final info = await init();
+    if (info == null) return null;
+    final store = _zhModels ??= ComicModelStore(
+      directory: Directory(info.modelsDir),
+      downloader: _downloader,
+      files: _zhModelFiles,
     );
     if (!store.checked) await store.refresh();
     return store;
@@ -171,7 +190,10 @@ class ComicTranslateService {
   }
 
   /// Translates one page and returns the rendered JPEG. [bytes] are the original
-  /// image bytes after unscrambling and before cropping.
+  /// image bytes after unscrambling and before cropping. [mode] is the requested
+  /// OCR (cache keys use it); [langHint] is only sent with [ComicSourceMode.auto]
+  /// and never enters a cache key. [onAnalysis] receives the page analysis (fresh
+  /// or cached) before translation.
   Future<File> translatePage({
     required Uint8List bytes,
     required String target,
@@ -179,9 +201,11 @@ class ComicTranslateService {
     required CancelToken cancelToken,
     double Function()? priority,
     PageTranslator? engine,
-    ComicLang source = ComicLang.ja,
+    ComicSourceMode mode = ComicSourceMode.ja,
+    ComicLang? langHint,
     bool force = false,
     ComicProgressCallback? onProgress,
+    void Function(PageAnalysis analysis)? onAnalysis,
   }) async {
     void check() {
       if (cancelToken.isCancelled) {
@@ -200,18 +224,43 @@ class ComicTranslateService {
             : ComicErrorKind.notReady,
       );
     }
+    if (mode == ComicSourceMode.zh) {
+      final zh = (await zhModels())!;
+      if (await zh.refresh() == ComicModelStatus.absent) {
+        throw ComicTranslateError.of(
+          ComicErrorKind.zhPackMissing,
+          missing: [
+            for (final f in zh.files)
+              if (!await zh.fileOf(f).exists()) f.id,
+          ],
+        );
+      }
+    }
     check();
+    // In auto, pages analysed without the Chinese pack (Japanese fallback) must
+    // not be reused after it is installed, so the pack state enters the keys.
+    // `refresh` only stats the files (no hashing). Any failure counts as no pack.
+    var zhPack = false;
+    if (mode == ComicSourceMode.auto) {
+      try {
+        final zh = await zhModels();
+        zhPack = zh != null && await zh.refresh() == ComicModelStatus.ready;
+      } on Object {
+        zhPack = false;
+      }
+    }
     final translator = engine ?? this.engine;
     final contentSha = bytes.length > 256 * 1024
         ? await _hashInIsolate(bytes)
         : ComicTranslateCache.contentHash(bytes);
     final renderKey = ComicTranslateCache.renderKey(
       contentSha: contentSha,
-      source: source,
+      mode: mode,
       target: target,
       engineFingerprint: translator.fingerprint,
       pipelineVersion: info.pipelineVersion,
       styleVersion: ComicRenderStyle.version,
+      zhPack: zhPack,
     );
     if (!force) {
       final hit = await cache.readRender(renderKey);
@@ -219,8 +268,9 @@ class ComicTranslateService {
     }
     final analysisKey = ComicTranslateCache.analysisKey(
       contentSha: contentSha,
-      source: source,
+      mode: mode,
       pipelineVersion: info.pipelineVersion,
+      zhPack: zhPack,
     );
     final jobId = 'c${DateTime.now().microsecondsSinceEpoch}-${++_jobs}';
     final work = Directory(p.join(cache.root.path, 'work'));
@@ -245,7 +295,8 @@ class ComicTranslateService {
           () => bridge.analyze(
             jobId: jobId,
             inputPath: input.path,
-            sourceLang: source,
+            mode: mode,
+            langHint: mode == ComicSourceMode.auto ? langHint : null,
           ),
         );
         // An analysis cut short by the OCR time budget would freeze missing
@@ -255,6 +306,7 @@ class ComicTranslateService {
         }
       }
       check();
+      onAnalysis?.call(analysis);
       final regions = [
         for (final r in analysis.regions)
           if (r.translatable) r,
@@ -264,7 +316,7 @@ class ComicTranslateService {
           ? const <int, String>{}
           : await translator.translatePage(
               PageRequest(
-                source: source,
+                source: analysis.ocrLang,
                 target: target,
                 items: [
                   for (final r in regions)
@@ -341,8 +393,13 @@ class ComicTranslateService {
       if (token.isCancelled) {
         throw ComicTranslateError.of(ComicErrorKind.cancelled);
       }
-      if (error.kind == ComicErrorKind.modelInvalid) store.markInvalid();
+      if (error.kind == ComicErrorKind.modelInvalid) {
+        (error.zhModel ? _zhModels : store)?.markInvalid();
+      }
       if (error.kind == ComicErrorKind.notReady) unawaited(store.refresh());
+      if (error.kind == ComicErrorKind.zhPackMissing) {
+        unawaited(_zhModels?.refresh());
+      }
       rethrow;
     } finally {
       release();

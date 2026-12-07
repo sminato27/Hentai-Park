@@ -58,7 +58,7 @@ Configure sign-in under More → Sites and proxies under More → Network when n
 | Work information | Browse, search and filter work information, open original-site ranking details, and choose detail and search sites. |
 | Site comments and live chat | Read comments, replies and images from supported sites, and show live chat in supported streams. |
 | Translation and filters | Translate titles, chapter names, descriptions, tags, comments, text, text subtitles and live chat; current-language dictionaries take priority. Hide content by tag. |
-| Comic page translation | On Android, recognizes Japanese comic text on the device and draws the translation onto the page; only the recognized text is sent to Google Translate, and the models (about 152 MB) are downloaded on demand. |
+| Comic page translation | On Android, recognizes Japanese or Chinese comic text on the device and draws the translation onto the page; only the recognized text is sent to Google Translate, and the models (about 152 MB, plus an optional ~21 MB pack for Chinese) are downloaded on demand. |
 | Privacy and backup | App lock, incognito browsing, blurred covers and screenshot blocking on supported platforms; back up favorites, progress, subscriptions and settings. |
 
 ## Supported sites and services

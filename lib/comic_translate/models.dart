@@ -1,11 +1,42 @@
 import '../core/models.dart';
 
-/// Languages the on-device OCR can read. The MVP ships Japanese only.
+/// Languages the on-device OCR can read: Japanese (manga-ocr) and Chinese
+/// (PP-OCRv5, optional pack).
 enum ComicLang {
-  ja('ja');
+  ja('ja', 'ja'),
 
-  const ComicLang(this.code);
+  /// `zh-CN` translates both Traditional and Simplified; Google's `auto` misdetects
+  /// Traditional Chinese, so it is never used.
+  zh('zh', 'zh-CN');
+
+  const ComicLang(this.code, this.googleSource);
+
+  /// Channel code (`ocrLang`, `langHint`).
   final String code;
+
+  /// Source language sent to Google.
+  final String googleSource;
+
+  /// Null for anything but `ja` / `zh`.
+  static ComicLang? fromCode(Object? code) =>
+      values.where((l) => l.code == code).firstOrNull;
+}
+
+/// OCR the user asked for (`AppSettings.comicTranslateSource`): `auto` lets the
+/// native side pick per page.
+enum ComicSourceMode {
+  auto('auto'),
+  ja('ja'),
+  zh('zh');
+
+  const ComicSourceMode(this.code);
+
+  /// Channel `sourceLang` and cache-key code.
+  final String code;
+
+  /// Unknown or empty codes fall back to [auto].
+  static ComicSourceMode fromCode(String? code) =>
+      values.where((m) => m.code == code).firstOrNull ?? auto;
 }
 
 /// Native pipeline stages reported by `progress`, plus the Dart-side network step.
@@ -21,6 +52,10 @@ enum ComicErrorKind {
 
   /// Models missing; the UI offers the download.
   notReady,
+
+  /// The page is Chinese (mode `zh` or detected by `auto`) and the optional Chinese
+  /// OCR pack is not downloaded; the UI offers its download.
+  zhPackMissing,
 
   /// A model file failed size/SHA validation; the UI offers re-download.
   modelInvalid,
@@ -56,6 +91,7 @@ class ComicTranslateError extends SourceError {
     String code,
     String message, {
     this.missing = const [],
+    this.model,
     super.status,
     super.params,
     super.diagnostics,
@@ -64,10 +100,12 @@ class ComicTranslateError extends SourceError {
   factory ComicTranslateError.of(
     ComicErrorKind kind, {
     List<String> missing = const [],
+    String? model,
   }) {
     final (code, message, reason) = switch (kind) {
       ComicErrorKind.unavailable => ('UNSUPPORTED', '此设备不支持漫画翻译', null),
       ComicErrorKind.notReady => ('CONFIG', '漫画翻译模型未下载', null),
+      ComicErrorKind.zhPackMissing => ('CONFIG', '这一页是中文，请先下载中文识别模型', null),
       ComicErrorKind.modelInvalid => ('CONFIG', '漫画翻译模型已损坏，请重新下载', null),
       ComicErrorKind.tooLarge => ('UNSUPPORTED', '图片过大，无法翻译', null),
       ComicErrorKind.unsupported => (
@@ -96,14 +134,23 @@ class ComicTranslateError extends SourceError {
       code,
       message,
       missing: missing,
+      model: model,
       diagnostics: {'reason': ?reason},
     );
   }
 
   final ComicErrorKind kind;
 
-  /// For [ComicErrorKind.notReady]: model ids the native side reported missing.
+  /// For [ComicErrorKind.notReady] / [ComicErrorKind.zhPackMissing]: model ids the
+  /// native side reported missing.
   final List<String> missing;
+
+  /// For [ComicErrorKind.modelInvalid]: the catalogue id of the bad file, when the
+  /// native side reported it (`details.model`). Not logged.
+  final String? model;
+
+  /// True when the invalid file belongs to the Chinese pack (`ocr_zh_*`).
+  bool get zhModel => model != null && model!.startsWith('ocr_zh_');
 }
 
 /// Result of the native `init` call.
@@ -117,6 +164,7 @@ class ComicNativeInfo {
     this.lowRam = false,
     this.detectorReady = false,
     this.jaOcrReady = false,
+    this.zhOcrReady = false,
   });
 
   factory ComicNativeInfo.fromMap(Object? raw) {
@@ -128,6 +176,7 @@ class ComicNativeInfo {
     }
     final ocr = raw['ocr'];
     final ja = ocr is Map ? ocr['ja'] : null;
+    final zh = ocr is Map ? ocr['zh'] : null;
     return ComicNativeInfo(
       pipelineVersion: version,
       modelsDir: dir,
@@ -139,6 +188,7 @@ class ComicNativeInfo {
       lowRam: raw['lowRam'] == true,
       detectorReady: raw['detectorReady'] == true,
       jaOcrReady: ja is Map && ja['ready'] == true,
+      zhOcrReady: zh is Map && zh['ready'] == true,
     );
   }
 
@@ -150,6 +200,9 @@ class ComicNativeInfo {
   final bool lowRam;
   final bool detectorReady;
   final bool jaOcrReady;
+
+  /// ocr.zh.ready: the optional Chinese pack is on disk (size check only).
+  final bool zhOcrReady;
 }
 
 /// One detected text region. The map is opaque: Dart reads only [id], [kind], [text]
@@ -215,23 +268,33 @@ class PageAnalysis {
     required this.pipelineVersion,
     required this.regions,
     this.stats = const {},
+    this.ocrLang = ComicLang.ja,
+    this.ocrDecided = false,
   });
 
   static const maxRegions = 200;
 
   /// Accepts both the channel map and the decoded JSON cache (untrusted).
+  /// `ocrLang` and `ocrDecided` are top-level fields (never in `stats`, which keeps
+  /// numbers and booleans only); an absent `ocrLang` (pipeline 1 cache) means `ja`.
   factory PageAnalysis.fromMap(Object? raw) {
     if (raw is! Map) throw const FormatException('analysis');
     final width = raw['width'], height = raw['height'];
     final version = raw['pipelineVersion'];
     final regions = raw['regions'];
+    final lang = raw['ocrLang'] == null
+        ? ComicLang.ja
+        : ComicLang.fromCode(raw['ocrLang']);
+    final decided = raw['ocrDecided'];
     if (width is! int ||
         height is! int ||
         width <= 0 ||
         height <= 0 ||
         version is! int ||
         regions is! List ||
-        regions.length > maxRegions) {
+        regions.length > maxRegions ||
+        lang == null ||
+        (decided != null && decided is! bool)) {
       throw const FormatException('analysis');
     }
     final parsed = regions.map(ComicRegion.fromMap).toList(growable: false);
@@ -244,6 +307,8 @@ class PageAnalysis {
       height: height,
       pipelineVersion: version,
       regions: parsed,
+      ocrLang: lang,
+      ocrDecided: decided == true,
       stats: {
         if (stats is Map)
           for (final e in stats.entries)
@@ -259,6 +324,13 @@ class PageAnalysis {
   final List<ComicRegion> regions;
   final Map<String, Object?> stats;
 
+  /// OCR that read the page; also the translation source language.
+  final ComicLang ocrLang;
+
+  /// True when mode `auto` decided [ocrLang] from the page itself (probe); the
+  /// session then sends it as `langHint` for the following pages.
+  final bool ocrDecided;
+
   /// True when native stopped OCR early because the time budget ran out.
   bool get ocrBudgetExceeded => stats['ocrBudgetExceeded'] == true;
 
@@ -266,6 +338,8 @@ class PageAnalysis {
     'width': width,
     'height': height,
     'pipelineVersion': pipelineVersion,
+    'ocrLang': ocrLang.code,
+    'ocrDecided': ocrDecided,
     'regions': [for (final r in regions) r.raw],
     'stats': stats,
   };
@@ -406,7 +480,8 @@ class ComicReadiness {
     modelsReady: false,
   );
 
-  /// Android with a responding comic channel.
+  /// Android with a responding comic channel. Only the Japanese pipeline counts;
+  /// the optional Chinese pack has its own store (`ComicTranslateService.zhModels`).
   final bool available;
   final bool modelsReady;
   final bool modelsInvalid;

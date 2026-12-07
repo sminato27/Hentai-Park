@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 
+import 'model_catalog.dart';
 import 'models.dart';
 
 /// Dart side of the `hentai_park/comic` channel (Android main engine only).
@@ -12,10 +13,13 @@ import 'models.dart';
 abstract class ComicTranslateBridge {
   Future<ComicNativeInfo> init();
 
+  /// [mode] goes out as `sourceLang` (`auto`, `ja`, `zh`); [langHint] only with
+  /// [ComicSourceMode.auto] (the language a previous page was decided as).
   Future<PageAnalysis> analyze({
     required String jobId,
     required String inputPath,
-    ComicLang sourceLang = ComicLang.ja,
+    ComicSourceMode mode = ComicSourceMode.ja,
+    ComicLang? langHint,
   });
 
   Future<RenderOutcome> render({
@@ -50,8 +54,15 @@ ComicTranslateError comicErrorFrom(Object error) {
     final missing = details is Map && details['missing'] is List
         ? (details['missing'] as List).whereType<String>().toList()
         : const <String>[];
+    final model = details is Map && details['model'] is String
+        ? details['model'] as String
+        : null;
     final kind = switch (error.code) {
       'BAD_ARGUMENT' => ComicErrorKind.badArgument,
+      // Only the optional Chinese pack is missing: the page is Chinese.
+      'NOT_READY'
+          when missing.isNotEmpty && missing.every(ComicModelCatalog.isZhId) =>
+        ComicErrorKind.zhPackMissing,
       'NOT_READY' => ComicErrorKind.notReady,
       'TOO_LARGE' => ComicErrorKind.tooLarge,
       'DECODE_FAILED' => ComicErrorKind.decodeFailed,
@@ -62,7 +73,11 @@ ComicTranslateError comicErrorFrom(Object error) {
       'OCR_FAILED' => ComicErrorKind.ocrFailed,
       _ => ComicErrorKind.internal,
     };
-    return ComicTranslateError.of(kind, missing: missing);
+    return ComicTranslateError.of(
+      kind,
+      missing: missing,
+      model: kind == ComicErrorKind.modelInvalid ? model : null,
+    );
   }
   return ComicTranslateError.of(ComicErrorKind.internal);
 }
@@ -108,12 +123,15 @@ class MethodChannelComicBridge implements ComicTranslateBridge {
   Future<PageAnalysis> analyze({
     required String jobId,
     required String inputPath,
-    ComicLang sourceLang = ComicLang.ja,
+    ComicSourceMode mode = ComicSourceMode.ja,
+    ComicLang? langHint,
   }) async {
     final raw = await _invoke<Object?>('analyze', {
       'jobId': jobId,
       'inputPath': inputPath,
-      'sourceLang': sourceLang.code,
+      'sourceLang': mode.code,
+      if (mode == ComicSourceMode.auto && langHint != null)
+        'langHint': langHint.code,
     });
     try {
       return PageAnalysis.fromMap(raw);

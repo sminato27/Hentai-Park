@@ -90,6 +90,7 @@ void validateSettings(Map<String, dynamic> values) {
     'historyDisplay': {'grid', 'list'},
     'downloadDisplay': {'grid', 'list'},
     'translateEngine': {'google'},
+    'comicTranslateSource': {'auto', 'ja', 'zh'},
     'language': {
       '',
       'zh-Hans',

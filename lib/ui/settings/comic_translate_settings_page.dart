@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../comic_translate/model_store.dart';
+import '../../comic_translate/models.dart';
 import '../../comic_translate/session.dart';
 import '../../comic_translate/translate_service.dart';
 import '../../core/localization.dart';
@@ -12,8 +13,8 @@ import '../kit/kit.dart';
 import '../theme.dart';
 import 'settings_rows.dart';
 
-/// Settings → Reading → Comic translation: target language, translate on open, models and
-/// cache. Only reachable when `PlatformCapabilities.comicTranslation` is true.
+/// Settings → Reading → Comic translation: source and target language, translate on open,
+/// models (Japanese and optional Chinese pack) and cache. Only reachable when `PlatformCapabilities.comicTranslation` is true.
 class ComicTranslateSettingsPage extends StatefulWidget {
   const ComicTranslateSettingsPage({super.key});
 
@@ -72,11 +73,16 @@ class _ComicTranslateSettingsPageState
             ),
             const RowGroup(
               children: [
+                ComicTranslateSourceChoice(),
                 ComicTranslateTargetChoice(),
                 ComicTranslateAutoSwitch(),
               ],
             ),
             RowGroup(title: tr('翻译模型'), children: const [ComicModelSection()]),
+            RowGroup(
+              title: tr('中文识别模型'),
+              children: const [ComicModelSection(pack: ComicModelPack.chinese)],
+            ),
             RowGroup(
               children: [
                 ListRow(
@@ -111,7 +117,7 @@ class ComicTranslatePrivacyNote extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ComicTranslateNote(
     icon: Icons.privacy_tip_outlined,
-    text: tr('识别出的页面文字会发送到谷歌翻译；页面图片不会上传，文字识别和绘制都在本机完成。目前只支持日文原文。'),
+    text: tr('识别出的页面文字会发送到谷歌翻译；页面图片不会上传，文字识别和绘制都在本机完成。目前支持日文和中文原文。'),
   );
 }
 
@@ -182,6 +188,58 @@ class ComicTranslateNote extends StatelessWidget {
   }
 }
 
+/// Original language of the page: automatic (per page), Japanese or Chinese. The row for
+/// auto explains how the choice is made.
+class ComicTranslateSourceChoice extends StatelessWidget {
+  const ComicTranslateSourceChoice({super.key, this.session});
+  final ComicTranslateSession? session;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppSettings.instance;
+    return ListenableBuilder(
+      listenable: s.domain(SettingsDomain.reader),
+      builder: (context, _) {
+        final mode = ComicSourceMode.fromCode(s.comicTranslateSource);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SettingsChoice<String>(
+              leading: const Icon(Icons.language_rounded),
+              title: tr('原文语言'),
+              value: mode.code,
+              options: {
+                ComicSourceMode.auto.code: tr('自动'),
+                ComicSourceMode.ja.code: tr('日文'),
+                ComicSourceMode.zh.code: tr('中文'),
+              },
+              onChanged: (v) {
+                s.comicTranslateSource = v;
+                session?.source = ComicSourceMode.fromCode(v);
+              },
+            ),
+            if (mode == ComicSourceMode.auto)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  Gap.page,
+                  0,
+                  Gap.page,
+                  Gap.m,
+                ),
+                child: Text(
+                  tr('自动：按页面文字判断。以假名为主用日文；几乎没有假名、只有横排汉字时用中文（中文需要先下载中文识别模型）'),
+                  style: context.text.bodySmall?.copyWith(
+                    color: context.colors.onSurfaceVariant,
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
 /// Target language: the interface language or one of the translation languages.
 class ComicTranslateTargetChoice extends StatelessWidget {
   const ComicTranslateTargetChoice({super.key, this.session});
@@ -236,9 +294,21 @@ class ComicTranslateAutoSwitch extends StatelessWidget {
   }
 }
 
+/// Which downloadable model pack a [ComicModelSection] manages.
+enum ComicModelPack {
+  /// Detector, manga-ocr (Japanese) and the shared pipeline files.
+  japanese,
+
+  /// Optional PP-OCRv5 pack for Chinese pages.
+  chinese,
+}
+
 /// Model status with download (progress), cancel and delete.
 class ComicModelSection extends StatefulWidget {
-  const ComicModelSection({super.key});
+  const ComicModelSection({super.key, this.pack = ComicModelPack.japanese});
+
+  /// The pack this section shows and manages.
+  final ComicModelPack pack;
 
   @override
   State<ComicModelSection> createState() => _ComicModelSectionState();
@@ -258,7 +328,10 @@ class _ComicModelSectionState extends State<ComicModelSection> {
   Future<void> _load() async {
     ComicModelStore? store;
     try {
-      store = await ComicTranslateService.instance.models();
+      final service = ComicTranslateService.instance;
+      store = widget.pack == ComicModelPack.chinese
+          ? await service.zhModels()
+          : await service.models();
     } catch (_) {
       store = null;
     }
@@ -283,7 +356,9 @@ class _ComicModelSectionState extends State<ComicModelSection> {
   Future<void> _remove(ComicModelStore store) async {
     final ok = await confirmAction(
       context,
-      title: tr('删除漫画翻译模型？'),
+      title: widget.pack == ComicModelPack.chinese
+          ? tr('删除中文识别模型？')
+          : tr('删除漫画翻译模型？'),
       message: tr('删除后需要重新下载才能翻译。'),
       confirmLabel: tr('删除'),
       destructive: true,
@@ -337,7 +412,9 @@ class _ComicModelSectionState extends State<ComicModelSection> {
             const SizedBox(height: Gap.s),
             LinearProgressIndicator(
               value: store!.progress,
-              semanticsLabel: tr('翻译模型'),
+              semanticsLabel: widget.pack == ComicModelPack.chinese
+                  ? tr('中文识别模型')
+                  : tr('翻译模型'),
             ),
           ],
           if (error != null) ...[

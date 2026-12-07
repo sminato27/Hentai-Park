@@ -2,7 +2,7 @@
 
 本文件列出漫画页翻译（仅 Android，见[开发说明](../DEVELOPMENT.md#漫画页翻译)）用到的第三方代码、模型、运行库与外部服务。项目本身仍为 [AGPL-3.0-only](../../LICENSE)。
 
-目录：[Panelglass](#panelglass代码衍生apache-20) · [下载的模型](#下载的模型) · [Pillow](#pillow预处理算法mit-cmu--hpnd) · [ONNX Runtime](#onnx-runtimemit) · [Google 翻译（第三方服务）](#google-翻译第三方服务) · [未纳入的内容](#未纳入的内容)
+目录：[Panelglass](#panelglass代码衍生apache-20) · [下载的模型](#下载的模型) · [PaddleOCR / PP-OCRv5](#paddleocr--pp-ocrv5apache-20) · [Pillow](#pillow预处理算法mit-cmu--hpnd) · [ONNX Runtime](#onnx-runtimemit) · [Google 翻译（第三方服务）](#google-翻译第三方服务) · [未纳入的内容](#未纳入的内容)
 
 ## Panelglass（代码衍生，Apache-2.0）
 
@@ -19,7 +19,7 @@ Parts of the Kotlin code in this app are derived from **Panelglass** (https://gi
 | `Ort.kt` | `ocr/.../OrtCpu.kt` | 会话选项（关闭 CPU arena 与内存模式、线程数 min(4, 核数)）；通过 `RunOptions.setTerminate` 支持取消 |
 | `Detector.kt` | `ocr/.../ComicTextDetector.kt`；`ocr/.../TextDetector.kt` | 去掉 `android.*`、ML Kit 兜底、第二检测器、Hilt 与协程；模型从已下载文件打开；640×640 输入直接从分块栅格按面积平均得到；可取消 |
 | `MangaOcr.kt` | `ocr/.../MangaOcrRecognizer.kt` | 去掉 `android.*`、协程与 Hilt；预处理改为对 Pillow `convert("L")` 与双线性缩放的逐位移植（与 Hugging Face 处理器一致）；会话按需从文件打开；可取消 |
-| `RegionClusterer.kt` | `ocr/.../RegionClusterer.kt` | 改用核心自己的行与草稿类型；仅日文；保留识别置信度与字号 |
+| `RegionClusterer.kt` | `ocr/.../RegionClusterer.kt` | 改用核心自己的行与草稿类型；保留识别置信度与字号；中文行拼接时不加空格（`TextNorm.joinZh`） |
 | `ReadingOrder.kt` | `ocr/.../RegionClusterer.kt` 中的 `ReadingOrder` | 泛型化；未移植 `PanelCutter`，只按行排序 |
 | `RegionBuilder.kt` | `ocr/.../RegionBuilder.kt`；`ocr/.../RegionClassifier.kt`；`pipeline/.../DetectionStage.kt` 中的 `dropNested`、`mergeSameBalloon` | 核心草稿类型；按块读取栅格；去掉整页 ML Kit 文本行 |
 | `Eraser.kt` | `render/.../TextEraser.kt` | 参数改为 `EraseTarget`；作用于 `IntRaster`；加权中位数不分配对象；气泡内空洞只在文字框附近填充 |
@@ -30,7 +30,7 @@ Parts of the Kotlin code in this app are derived from **Panelglass** (https://gi
 
 ### 不是 Panelglass 衍生的文件
 
-`comic/core/` 下的 `Cancel.kt`、`ComicEngine.kt`、`Compose.kt`、`ModelPaths.kt`、`RegionCodec.kt`，`comic/android/` 下的全部文件，以及 `lib/comic_translate/` 与相关界面，是 HentaiPark 自己编写的，随项目以 AGPL-3.0-only 发布。HentaiPark 没有移植 Panelglass 的 ML Kit、LaMa、PanelCutter、MissedTextDetector、本地 LLM、Studio、Hilt 与 Compose 代码，也没有包含 Panelglass 的字体、PP-OCR 模型或二进制资源。
+`comic/core/` 下的 `Cancel.kt`、`ComicEngine.kt`、`Compose.kt`、`ModelPaths.kt`、`PpOcr.kt`、`RegionCodec.kt`，`comic/android/` 下的全部文件，以及 `lib/comic_translate/` 与相关界面，是 HentaiPark 自己编写的，随项目以 AGPL-3.0-only 发布。其中 `PpOcr.kt`（中文 OCR）是 HentaiPark 对 PaddleOCR 公开的推理步骤（DB 文字检测、框外扩、CTC 贪心解码）的自有实现，不是 PaddleOCR 或 Panelglass 的衍生代码，未复制二者的源码。HentaiPark 没有移植 Panelglass 的 ML Kit、LaMa、PanelCutter、MissedTextDetector、本地 LLM、Studio、Hilt 与 Compose 代码，也没有包含 Panelglass 的字体、PP-OCR 模型或二进制资源。
 
 ### Panelglass NOTICE（节选）
 
@@ -63,7 +63,7 @@ HentaiPark 只使用其中的检测器与 manga-ocr；LaMa、Qwen 与 Gemma 不�
 
 ## 下载的模型
 
-模型不在仓库和安装包内。用户在“漫画翻译”设置或阅读器面板中确认后才从 Hugging Face 下载，保存到 `noBackupFilesDir/comic/models`。每个 URL 固定到 40 位提交，下载与载入前都校验大小和 SHA-256。下列值与 [`lib/comic_translate/model_catalog.dart`](../../lib/comic_translate/model_catalog.dart) 及 `comic/core/ModelPaths.kt` 一致；它们同时与 Hugging Face 的 LFS 元数据、实际下载后的 `Get-FileHash` 结果及 Panelglass 的记录相符。
+模型不在仓库和安装包内，分为两个包：基础包（检测器与日文 OCR，下表前四行）和可选的中文识别包（PP-OCRv5，下表后三行）。用户在“漫画翻译”设置或阅读器面板中确认后才从 Hugging Face 下载，保存到 `noBackupFilesDir/comic/models`。每个 URL 固定到 40 位提交，下载与载入前都校验大小和 SHA-256。下列值与 [`lib/comic_translate/model_catalog.dart`](../../lib/comic_translate/model_catalog.dart) 及 `comic/core/ModelPaths.kt` 一致；它们同时与 Hugging Face 的 LFS 元数据、实际下载后的 `Get-FileHash` 结果及 Panelglass 的记录相符。
 
 | 作用 | 仓库与提交 | 文件（应用内保存名） | 字节数 | SHA-256 |
 | --- | --- | --- | --- | --- |
@@ -71,8 +71,11 @@ HentaiPark 只使用其中的检测器与 manga-ocr；LaMa、Qwen 与 Gemma 不�
 | 日文 OCR 编码器 | `l0wgear/manga-ocr-2025-onnx`，`e8b27bbd3f424fe3877e0bda704d6a920e4f0a33` | `encoder_model.onnx`（`manga-ocr-encoder.onnx`） | 22356885 | `f87668ae0f62d6f032dac6b213e8c0fea84cd15895ac8cab624cc9a2f49d4a27` |
 | 日文 OCR 解码器 | 同上 | `decoder_model.onnx`（`manga-ocr-decoder.onnx`） | 118053454 | `6b1fb216d542c4b2a4fa5b9d7ae3522081eb85fb959d2cecd28055af956a8a5e` |
 | 日文 OCR 词表 | 同上 | `vocab.txt`（`manga-ocr-vocab.txt`） | 24072 | `344fbb6b8bf18c57839e924e2c9365434697e0227fac00b88bb4899b78aa594d` |
+| 中文 OCR 检测（可选包） | `webnn/PP-OCRv5-ONNX`，`006b4419a415072fbb16a1d7d0d8548f789a8fae` | `ch_PP-OCRv5_det.onnx`（`ppocr-v5-det.onnx`） | 4748769 | `d7fe3ea74652890722c0f4d02458b7261d9f5ae6c92904d05707c9eb155c7924` |
+| 中文 OCR 识别（可选包） | 同上 | `ch_PP-OCRv5_rec.onnx`（`ppocr-v5-rec.onnx`） | 16517247 | `bf66820f48fa99f779974c4df78e5274a9d8e0458c4137e8c5357e40e2c3faf2` |
+| 中文 OCR 字典（可选包） | 同上 | `ch_PP-OCRv5_dict.txt`（`ppocr-v5-dict.txt`） | 74012 | `d1979e9f794c464c0d2e0b70a7fe14dd978e9dc644c0e71f14158cdf8342af1b` |
 
-下载地址形如 `https://huggingface.co/<仓库>/resolve/<提交>/<文件>`；重定向只允许 `huggingface.co`、`*.huggingface.co` 与 `*.hf.co`，仅 HTTPS，不带凭据，最多 5 跳。四个文件合计约 152 MB（151,555,176 字节）。
+下载地址形如 `https://huggingface.co/<仓库>/resolve/<提交>/<文件>`；重定向只允许 `huggingface.co`、`*.huggingface.co` 与 `*.hf.co`，仅 HTTPS，不带凭据，最多 5 跳。基础包四个文件合计约 152 MB（151,555,176 字节）；中文包三个文件合计 21,340,028 字节。
 
 ### 气泡与文字检测器（Apache-2.0）
 
@@ -84,6 +87,13 @@ HentaiPark 只使用其中的检测器与 manga-ocr；LaMa、Qwen 与 Gemma 不�
 - 原项目：`kha-white/manga-ocr-base`（Maciej Budyś），模型卡声明 `apache-2.0`，训练数据为 **Manga109-s** 与合成数据。`jzhang533/manga-ocr-base-2025`（提交 `1e64d5beb41ee6bee72c200838ddb93ad541482a`）在其基础上继续训练，模型卡声明 `apache-2.0`。
 - 实际下载的文件来自 `l0wgear/manga-ocr-2025-onnx`，据其模型卡由 Hugging Face Optimum 从 `jzhang533/manga-ocr-base-2025` 转换。**该仓库的模型卡没有声明许可**（卡片元数据只有 `language`、`tags` 与 `datasets: manga109s`）。HentaiPark 与 Panelglass 一样把它视为上游 Apache-2.0 模型的导出，但这是依据上游许可与转换关系作出的判断，不是该仓库作者的明示授权。
 - Manga109-s 是训练数据的来源之一。Manga109 数据集有自己的使用条款；本应用不包含也不分发该数据集，只在运行时使用已训练好的模型。是否适合商业使用，使用者需自行核对 Manga109 的条款。
+
+### PaddleOCR / PP-OCRv5（Apache-2.0）
+
+- 模型：PaddleOCR 的 PP-OCRv5 mobile 文字检测与识别模型及字符字典，作者为 PaddlePaddle / PaddleOCR 团队（https://github.com/PaddlePaddle/PaddleOCR），项目许可为 **Apache License 2.0**。
+- 实际下载的文件来自 `webnn/PP-OCRv5-ONNX`（提交 `006b4419a415072fbb16a1d7d0d8548f789a8fae`），这是**第三方对上游模型的 ONNX 转换**，不是 PaddleOCR 官方发布。该仓库在上述提交的模型卡（`README.md`）只有元数据 `license: apache-2.0`，没有其他说明；HentaiPark 把它视为上游 Apache-2.0 模型的转换件。
+- 应用只在用户确认后下载这三个文件，不随安装包分发；下载地址、重定向限制与校验方式与上面其他模型相同。
+- `comic/core/PpOcr.kt` 是 HentaiPark 自己对 PaddleOCR 公开的推理步骤的实现，不含 PaddleOCR 或 Panelglass 的源码，也不是 Panelglass 的衍生文件。
 
 ## Pillow（预处理算法，MIT-CMU / HPND）
 
@@ -165,6 +175,6 @@ SOFTWARE.
 ## 未纳入的内容
 
 - 没有字体文件：译文使用系统的 `Typeface.SANS_SERIF`。
-- 没有 ML Kit、LaMa、PP-OCR 或任何本地大语言模型。
+- 没有 ML Kit、LaMa 或任何本地大语言模型。PP-OCRv5 中文模型不随安装包分发，只在用户同意后下载（见[下载的模型](#下载的模型)）。
 - 没有随安装包分发的模型文件；模型只在用户同意后下载。
 - Panelglass 文档示例所用的 Pepper&Carrot 漫画（CC BY 4.0）不属于本应用；它只在开发验证中使用，样张保存在被 Git 忽略的 `test/` 下，不进入仓库或发布附件。

@@ -35,39 +35,128 @@ data class AnalyzeOptions(
      * `ocrSkippedBudget` counts them.
      */
     val ocrBudgetMs: Long = ComicPipeline.OCR_BUDGET_MS,
+    /**
+     * Id of a Chinese pack file the caller found corrupt (SHA-256 or size), or null. The pack is then unusable: a page
+     * that needs it throws MODEL_INVALID for this id; Japanese pages are not affected.
+     */
+    val zhInvalid: String? = null,
 )
 
-data class AnalysisResult(val width: Int, val height: Int, val regions: List<Region>, val stats: Map<String, Any>)
+/**
+ * [ocrLang] is the OCR that read the page; [ocrDecided] is true only when an [OcrMode.AUTO] probe chose it on enough
+ * evidence (never with a JA hint or an unoverridden ZH hint, never for a Chinese page on 2–3 ideographs only, never when
+ * the OCR budget ran out), so the caller may keep it as the hint for the next pages. A ZH hint on a page whose PP-OCR
+ * reads hold enough kana ([ComicPipeline.ZH_KANA_SHARE]) returns JA, decided.
+ */
+data class AnalysisResult(
+    val width: Int, val height: Int, val regions: List<Region>, val stats: Map<String, Any>,
+    val ocrLang: Lang = Lang.JA, val ocrDecided: Boolean = false,
+)
 
 data class RenderStyle(val fontScale: Float = 1f, val bold: Boolean = true, val rtl: Boolean = false)
 
 data class Skip(val id: Int, val reason: String)
+
+/**
+ * What the AUTO probe chose: Japanese (decided or not), Chinese for the session ([ZH_DECIDED]) or for this page only
+ * ([ZH_PAGE]), or Chinese without the pack ([NEED_PACK]: the page throws the pack's error).
+ */
+internal enum class AutoPick { JA_DECIDED, JA, ZH_DECIDED, ZH_PAGE, NEED_PACK }
 
 data class RenderResult(val rendered: List<Int>, val skipped: List<Skip>, val stats: Map<String, Any>)
 
 /**
  * Detect → read → build regions (analyze), and erase → lay out → letter (render), on the calling thread.
  *
+ * [recognizerFor] gives the OCR of a language (null when it is not available). [zhUnavailable] tells whether the
+ * Chinese pack can be used: null when it can, else the error a page that needs it throws (NOT_READY with the absent
+ * ids, or MODEL_INVALID); by default the pack is usable exactly when [recognizerFor] has a Chinese OCR. Japanese
+ * pages never depend on it.
+ *
  * Threading: one instance belongs to one worker thread (`park-comic`, see [ComicEngine]); [analyze], [render] and
  * [close] must all be called from it. Another thread only signals [Cancel.cancel] and enqueues [close].
  */
 class ComicPipeline(
     val detector: ComicTextDetector,
+    zhUnavailable: (() -> ComicException?)? = null,
     private val recognizerFor: (Lang) -> CropRecognizer?,
 ) : AutoCloseable {
+    private val zhUnavailable: () -> ComicException? = zhUnavailable
+        ?: { if (recognizerFor(Lang.ZH) == null) zhNotReady(ModelCatalog.ZH.map { it.id }) else null }
     private val used = LinkedHashSet<CropRecognizer>()
     private val builder = RegionBuilder()
     private val classifier = RegionClassifier()
     private val eraser = TextEraser()
 
+    /** The OCR [recognizerFor] gives for [lang] (tests and the engine's memory paths look at it). */
+    fun recognizer(lang: Lang): CropRecognizer? = recognizerFor(lang)
+
+    /** One fixed language (the API before [OcrMode]). */
     fun analyze(
         page: Raster, lang: Lang, opts: AnalyzeOptions, cancel: Cancel,
         progress: (stage: String, done: Int, total: Int) -> Unit,
+    ): AnalysisResult = analyze(page, OcrMode.of(lang), null, opts, cancel, progress)
+
+    /**
+     * One target as read: [line] is null for an empty reading or a rejected free text ([rejected]). [tall] is a crop at
+     * least [PpOcr.VERTICAL_RATIO] times taller than wide; [zhVertical] / [zhCapped] are PP-OCR's dropped vertical
+     * lines and the boxes it left unread over its per-crop caps; [zhLines] the horizontal lines PP-OCR read.
+     */
+    private class Read(
+        val line: TextLine?, val rejected: Boolean, val text: String, val conf: Float, val zhVertical: Int,
+        val tall: Boolean, val zhCapped: Int, val zhLines: Int = 0,
+    )
+
+    /** What the AUTO probe read with the OCR of [lang]: kana / ideograph counts and the character-weighted confidence. */
+    private class Probe(val lang: Lang) {
+        val reads = HashMap<Int, Read>()
+        var cut = false
+        var crops = 0; var kana = 0; var han = 0; var zhVertical = 0; var zhCapped = 0; var zhLines = 0
+        /** Some probed crop holding an ideograph is a tall column (Japanese vertical writing). */
+        var tallHan = false
+        private var chars = 0; private var confSum = 0.0
+        val conf: Double get() = if (chars == 0) 0.0 else confSum / chars
+        val ratio: Double get() = kanaRatio(kana, han)
+
+        fun add(i: Int, r: Read) {
+            crops++; zhVertical += r.zhVertical; zhCapped += r.zhCapped; zhLines += r.zhLines
+            kana += r.text.count(TextNorm::isKanaLetter)
+            val h = r.text.count(TextNorm::isCjkIdeograph)
+            han += h
+            if (h > 0 && r.tall) tallHan = true
+            val n = r.text.count { !it.isWhitespace() }
+            chars += n; confSum += r.conf.toDouble() * n
+            reads[i] = r
+        }
+    }
+
+    /**
+     * Analyzes [page]. [mode] JA reads with manga-ocr, ZH with PP-OCR (pack required). AUTO uses [hint] when given (no
+     * probe, not decided); otherwise it probes the first [PROBE_CROPS] OCR targets and picks the OCR by [autoPick]:
+     * with the Chinese pack the probe is PP-OCR (closed again when the page turns out Japanese), without it manga-ocr,
+     * whose reads are reused. A probe cut by the OCR budget reads the page as Japanese, not decided. The probe shares
+     * the OCR budget.
+     *
+     * Hints: JA is trusted (manga-ocr, no probe, not decided). ZH reads every target with PP-OCR; when the kana share
+     * of all its reads is ≥ [ZH_KANA_SHARE] with ≥ [HINT_KANA] kana the page is Japanese after all: the reads are
+     * dropped, the page is read again with manga-ocr (same budget) and returned as JA, decided (stats `hintOverride`).
+     * Otherwise ZH, not decided. Fixed JA and ZH modes never override.
+     */
+    fun analyze(
+        page: Raster, mode: OcrMode, hint: Lang?, opts: AnalyzeOptions, cancel: Cancel,
+        progress: (stage: String, done: Int, total: Int) -> Unit,
     ): AnalysisResult {
         checkPage(page)
-        val recognizer = recognizerFor(lang)
-            ?: throw ComicException(ComicException.NOT_READY, "no recognizer", mapOf("missing" to listOf("ocr:${lang.code}")))
-        used += recognizer
+        val fixed: Lang? = when (mode) {
+            OcrMode.JA -> Lang.JA
+            OcrMode.ZH -> Lang.ZH
+            OcrMode.AUTO -> hint
+        }
+        val ja = if (fixed == Lang.ZH) null else recognizerFor(Lang.JA) ?: throw jaNotReady()
+        // The Chinese pack is only looked at when the page may need it.
+        val zhError = if (fixed == Lang.JA) null else opts.zhInvalid?.let { zhInvalid(it) } ?: zhUnavailable()
+        val zh = if (fixed == Lang.JA || zhError != null) null else recognizerFor(Lang.ZH)
+        if (fixed == Lang.ZH && zh == null) throw zhError ?: zhNotReady(ModelCatalog.ZH.map { it.id })
         val t0 = System.nanoTime()
         cancel.check()
         progress(STAGE_DETECT, 0, 1)
@@ -81,38 +170,99 @@ class ComicPipeline(
         val overLimit = ranked.drop(chosen.size)
         val overBudget = ArrayList<TextBox>()
         val budgetNs = opts.ocrBudgetMs.coerceAtLeast(0L).coerceAtMost(Long.MAX_VALUE / 1_000_000) * 1_000_000
+        fun budgetSpent() = System.nanoTime() - t1 >= budgetNs
+        var crops = 0
+        var zhVertical = 0
+        var zhCapped = 0
+
+        var lang = fixed ?: Lang.JA
+        var decided = false
+        var reused: Map<Int, Read> = emptyMap()
+        var probe: Probe? = null
+        var pick: AutoPick? = null
+        var zhOcr = zh
+        /** PP-OCR failed to load or run during the probe (the probe fell back to manga-ocr). */
+        var zhProbeError = false
+        if (mode == OcrMode.AUTO && fixed == null) {
+            progress(STAGE_OCR, 0, chosen.size)
+            fun probeWith(rec: CropRecognizer, l: Lang): Probe {
+                used += rec
+                val p = Probe(l)
+                for (i in 0 until min(PROBE_CROPS, chosen.size)) {
+                    cancel.check()
+                    if (budgetSpent()) { p.cut = true; break }
+                    val read = readTarget(page, chosen[i], rec, l, opts, cancel) ?: continue
+                    p.add(i, read)
+                }
+                return p
+            }
+            var unusable = zhError
+            val p = zhOcr?.let { z ->
+                try {
+                    probeWith(z, Lang.ZH)
+                } catch (e: ComicException) {
+                    // A Chinese pack that fails to load or run must not block a Japanese page: probe with manga-ocr.
+                    if (e.code == ComicException.OOM || e.code == ComicException.CANCELLED) throw e
+                    unusable = e; zhOcr = null; zhProbeError = true
+                    releaseProbeOcr(z)
+                    null
+                }
+            } ?: probeWith(ja!!, Lang.JA)
+            probe = p
+            crops += p.crops; zhVertical += p.zhVertical; zhCapped += p.zhCapped
+            val picked = if (p.cut) AutoPick.JA else autoPick(p.lang == Lang.ZH, p.kana, p.han, p.conf, p.zhVertical, p.zhLines, p.tallHan)
+            pick = picked
+            when (picked) {
+                AutoPick.JA_DECIDED -> { lang = Lang.JA; decided = true }
+                AutoPick.JA -> lang = Lang.JA
+                AutoPick.ZH_DECIDED -> { lang = Lang.ZH; decided = true }
+                AutoPick.ZH_PAGE -> lang = Lang.ZH
+                AutoPick.NEED_PACK -> throw unusable ?: zhNotReady(ModelCatalog.ZH.map { it.id })
+            }
+            // Reads of the probe are kept only when the probe OCR is the page's OCR.
+            if (p.lang == lang) reused = p.reads
+            // A Japanese page frees the PP-OCR sessions opened only for the probe; they reopen on the next probe.
+            if (p.lang == Lang.ZH && lang == Lang.JA) zhOcr?.let { releaseProbeOcr(it) }
+        }
+        val recognizer: CropRecognizer = if (lang == Lang.ZH) zhOcr!! else ja!!
+        // A Chinese page frees the manga-ocr sessions (the 118 MB decoder); they reopen on demand.
+        if (lang == Lang.ZH) (recognizerFor(Lang.JA) as? AutoCloseable)?.let { runCatching { it.close() } }
+        used += recognizer
+
         val lines = ArrayList<TextLine>()
         val rejected = HashSet<TextBox>()
-        var crops = 0
-        for ((i, target) in chosen.withIndex()) {
-            cancel.check()
-            if (System.nanoTime() - t1 >= budgetNs) { overBudget += chosen.subList(i, chosen.size); break }
-            progress(STAGE_OCR, i, chosen.size)
-            val box = target.box
-            val pad = (max(box.width, box.height) * CROP_PAD).toInt().coerceAtLeast(2)
-            val r = box.inflate(pad).clamp(page.width, page.height)
-            if (r.width < 4 || r.height < 4) continue
-            val crop = page.crop(r)
-            val vertical = r.height > r.width
-            val kind = if (target.kind == BoxKind.TEXT_FREE) RegionKind.FREE else RegionKind.BUBBLE
-            crops++
-            val read = try {
-                if (recognizer is CancellableCropRecognizer) recognizer.read(crop, vertical, kind, cancel) else recognizer.read(crop, vertical, kind)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: ComicException) {
-                throw e
-            } catch (e: Exception) {
-                if (ComicException.isMemoryFailure(e)) throw ComicException(ComicException.OOM, "out of memory", cause = e)
-                throw ComicException(ComicException.OCR_FAILED, "ocr failed", cause = e)
+        var readKana = 0
+        var readHan = 0
+        /** Reads every chosen target with [rec] (probe reads in [reuse] are not read again) into lines / rejected. */
+        fun readAll(rec: CropRecognizer, l: Lang, reuse: Map<Int, Read>) {
+            var spent = false
+            for ((i, target) in chosen.withIndex()) {
+                cancel.check()
+                var read = reuse[i]
+                if (read == null) {
+                    if (spent || budgetSpent()) { spent = true; overBudget += target; continue }
+                    progress(STAGE_OCR, i, chosen.size)
+                    read = readTarget(page, target, rec, l, opts, cancel) ?: continue
+                    crops++
+                    zhVertical += read.zhVertical
+                    zhCapped += read.zhCapped
+                }
+                readKana += read.text.count(TextNorm::isKanaLetter)
+                readHan += read.text.count(TextNorm::isCjkIdeograph)
+                if (read.rejected) { rejected += target; continue }
+                read.line?.let { lines += it }
             }
-            val text = read?.text?.trim().orEmpty()
-            if (text.isEmpty()) continue
-            val conf = read!!.conf.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
-            if (target.kind == BoxKind.TEXT_FREE && conf < opts.freeMinConf) { rejected += target; continue }
-            val chars = text.count { !it.isWhitespace() }.coerceAtLeast(1)
-            val glyph = sqrt(r.width.toFloat() * r.height / chars).coerceIn(8f, max(8f, min(r.width, r.height).toFloat()))
-            lines += TextLine(r.intersect(box) ?: r, text.take(MAX_TEXT), vertical, conf, glyph)
+        }
+        readAll(recognizer, lang, reused)
+        var hintOverride = false
+        if (mode == OcrMode.AUTO && hint == Lang.ZH && readKana >= HINT_KANA && kanaRatio(readKana, readHan) >= ZH_KANA_SHARE) {
+            // The session's Chinese hint was wrong for this page: read it again as Japanese and decide Japanese.
+            val jaRec = recognizerFor(Lang.JA) ?: throw jaNotReady()
+            releaseProbeOcr(recognizer)
+            lines.clear(); rejected.clear(); overBudget.clear()
+            lang = Lang.JA; decided = true; hintOverride = true
+            used += jaRec
+            readAll(jaRec, Lang.JA, emptyMap())
         }
         progress(STAGE_OCR, chosen.size, chosen.size)
         val t2 = System.nanoTime()
@@ -137,8 +287,60 @@ class ComicPipeline(
             "rejectedFree" to rejected.size, "regions" to regions.size,
             "ocrSkippedLimit" to overLimit.size, "ocrSkippedBudget" to overBudget.size,
             "ocrBudgetExceeded" to overBudget.isNotEmpty(), "unreadable" to unread.size,
+            "ocrAuto" to (mode == OcrMode.AUTO), "probeCrops" to (probe?.crops ?: 0), "probeKana" to (probe?.kana ?: 0),
+            "probeHan" to (probe?.han ?: 0), "probeConf" to Math.round((probe?.conf ?: 0.0) * 1000) / 1000.0,
+            "probeKanaRatio" to Math.round((probe?.ratio ?: 0.0) * 1000) / 1000.0,
+            "probeVertical" to (probe?.zhVertical ?: 0), "probeLines" to (probe?.zhLines ?: 0), "probeTallHan" to (probe?.tallHan ?: false),
+            "probePick" to (pick?.name ?: ""), "hintOverride" to hintOverride, "zhProbeError" to zhProbeError,
+            "zhVerticalLinesSkipped" to zhVertical, "zhLinesCapped" to zhCapped,
         )
-        return AnalysisResult(page.width, page.height, regions, stats)
+        // A partial page (budget spent) never locks the language for the next pages.
+        return AnalysisResult(page.width, page.height, regions, stats, lang, decided && overBudget.isEmpty())
+    }
+
+    /** Crops [target] (6 % padding) and reads it with [recognizer]; null when the crop is too small to read. */
+    private fun readTarget(page: Raster, target: TextBox, recognizer: CropRecognizer, lang: Lang, opts: AnalyzeOptions, cancel: Cancel): Read? {
+        val box = target.box
+        val pad = (max(box.width, box.height) * CROP_PAD).toInt().coerceAtLeast(2)
+        val r = box.inflate(pad).clamp(page.width, page.height)
+        if (r.width < 4 || r.height < 4) return null
+        val crop = page.crop(r)
+        // Chinese is read as horizontal lines only (vertical columns are dropped by PP-OCR).
+        val vertical = lang == Lang.JA && r.height > r.width
+        val kind = if (target.kind == BoxKind.TEXT_FREE) RegionKind.FREE else RegionKind.BUBBLE
+        val tall = r.height >= PpOcr.VERTICAL_RATIO * r.width
+        var zhVertical = 0
+        var zhCapped = 0
+        var zhLines = 0
+        val read = try {
+            when (recognizer) {
+                is PpOcr -> recognizer.readLines(crop, cancel).let {
+                    zhVertical = it.verticalSkipped; zhCapped = it.capped; zhLines = it.lines.size; it.toCropText()
+                }
+                is CancellableCropRecognizer -> recognizer.read(crop, vertical, kind, cancel)
+                else -> recognizer.read(crop, vertical, kind)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: ComicException) {
+            throw e
+        } catch (e: Exception) {
+            if (ComicException.isMemoryFailure(e)) throw ComicException(ComicException.OOM, "out of memory", cause = e)
+            throw ComicException(ComicException.OCR_FAILED, "ocr failed", cause = e)
+        }
+        val text = read?.text?.trim().orEmpty()
+        if (text.isEmpty()) return Read(null, false, "", 0f, zhVertical, tall, zhCapped, zhLines)
+        val conf = read!!.conf.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
+        if (target.kind == BoxKind.TEXT_FREE && conf < opts.freeMinConf) return Read(null, true, text, conf, zhVertical, tall, zhCapped, zhLines)
+        val chars = text.count { !it.isWhitespace() }.coerceAtLeast(1)
+        val glyph = sqrt(r.width.toFloat() * r.height / chars).coerceIn(8f, max(8f, min(r.width, r.height).toFloat()))
+        return Read(TextLine(r.intersect(box) ?: r, text.take(MAX_TEXT), vertical, conf, glyph), false, text, conf, zhVertical, tall, zhCapped, zhLines)
+    }
+
+    /** Closes [rec] (a probe-only OCR) and forgets it; its sessions reopen on the next use. */
+    private fun releaseProbeOcr(rec: CropRecognizer) {
+        (rec as? AutoCloseable)?.let { runCatching { it.close() } }
+        used -= rec
     }
 
     /** A target the OCR never read (crop or time cap): kept so the page reports it, ignored by translate and render. */
@@ -338,7 +540,7 @@ class ComicPipeline(
 
     companion object {
         /** Bump when analysis or rendering output changes (it is part of the Dart cache keys). */
-        const val PIPELINE_VERSION = 1
+        const val PIPELINE_VERSION = 2
         const val MAX_PIXELS = 20_000_000L
         const val MAX_ASPECT = 2.2f
         const val MAX_REGIONS = 200
@@ -350,6 +552,76 @@ class ComicPipeline(
         const val OCR_BUDGET_MS = 90_000L
         const val STAGE_DETECT = "detect"
         const val STAGE_OCR = "ocr"
+        /** AUTO: OCR targets read by the language probe (they share the OCR budget). */
+        const val PROBE_CROPS = 3
+        /** AUTO with the Chinese pack: minimum mean PP-OCR confidence of the probe to call the page Chinese. */
+        const val ZH_MIN_CONF = 0.80
+        /** AUTO with the pack: ideographs (at [ZH_MIN_CONF]) that decide Chinese for the session. */
+        const val ZH_DECIDE_HAN = 4
+        /** AUTO with the pack: ideographs (at [ZH_MIN_CONF]) that make this page Chinese without deciding. */
+        const val ZH_PAGE_HAN = 2
+        /**
+         * Kana share (kana / (kana + ideographs)) of a PP-OCR read that makes the page Japanese: the AUTO probe with the
+         * pack, and the whole page read under a Chinese hint.
+         */
+        const val ZH_KANA_SHARE = 0.15
+        /** AUTO probe (with or without the pack): kana letters (besides the kana share) that make the page Japanese, decided. */
+        const val JA_MIN_KANA = 2
+        /** Chinese hint: kana (besides [ZH_KANA_SHARE]) the page must hold to be read again as Japanese. */
+        const val HINT_KANA = 2
+        /**
+         * AUTO without the pack: kana share of the manga-ocr probe that makes the page Japanese. A share, not a count:
+         * manga-ocr makes up a stray kana in Chinese text (one kana in 31 ideographs on a real Chinese page).
+         */
+        const val NO_PACK_KANA_SHARE = 0.20
+        /** AUTO without the pack: the manga-ocr probe is Chinese only under this kana share. */
+        const val NO_PACK_ZH_MAX_SHARE = 0.08
+        /** AUTO without the pack: ideographs in the manga-ocr probe that make the page Chinese. */
+        const val NO_PACK_HAN = 6
+
+        /** kana / (kana + ideographs); 0 when both are 0. */
+        fun kanaRatio(kana: Int, han: Int): Double = if (kana + han <= 0) 0.0 else kana.toDouble() / (kana + han)
+
+        /**
+         * The AUTO choice from a full probe (a probe cut by the budget is [AutoPick.JA]). ratio = [kanaRatio]
+         * (kana = kana letters, [TextNorm.isKanaLetter]: marks such as ー and ・ do not count).
+         *
+         * | probe | rule (first match) | pick |
+         * |---|---|---|
+         * | with the pack (PP-OCR) | kana ≥ [JA_MIN_KANA] and ratio ≥ [ZH_KANA_SHARE] | [AutoPick.JA_DECIDED] |
+         * | | a vertical line dropped and no more horizontal lines read ([zhVertical] > 0 and [zhVertical] ≥ [zhLines], Japanese written vertically in kanji) | [AutoPick.JA] |
+         * | | ideographs ≥ [ZH_DECIDE_HAN] and mean confidence [conf] ≥ [ZH_MIN_CONF] | [AutoPick.ZH_DECIDED] |
+         * | | ideographs ≥ [ZH_PAGE_HAN] and [conf] ≥ [ZH_MIN_CONF] | [AutoPick.ZH_PAGE] |
+         * | | otherwise | [AutoPick.JA] |
+         * | without it (manga-ocr) | kana ≥ [JA_MIN_KANA] and ratio ≥ [NO_PACK_KANA_SHARE] | [AutoPick.JA_DECIDED] |
+         * | | ideographs ≥ [NO_PACK_HAN], ratio < [NO_PACK_ZH_MAX_SHARE] and no probed crop with an ideograph that is a tall column ([tallHan]) | [AutoPick.NEED_PACK] |
+         * | | otherwise | [AutoPick.JA] |
+         */
+        internal fun autoPick(
+            withPack: Boolean, kana: Int, han: Int, conf: Double, zhVertical: Int, zhLines: Int, tallHan: Boolean,
+        ): AutoPick {
+            val ratio = kanaRatio(kana, han)
+            return if (withPack) when {
+                kana >= JA_MIN_KANA && ratio >= ZH_KANA_SHARE -> AutoPick.JA_DECIDED
+                zhVertical > 0 && zhVertical >= zhLines -> AutoPick.JA
+                han >= ZH_DECIDE_HAN && conf >= ZH_MIN_CONF -> AutoPick.ZH_DECIDED
+                han >= ZH_PAGE_HAN && conf >= ZH_MIN_CONF -> AutoPick.ZH_PAGE
+                else -> AutoPick.JA
+            } else when {
+                kana >= JA_MIN_KANA && ratio >= NO_PACK_KANA_SHARE -> AutoPick.JA_DECIDED
+                han >= NO_PACK_HAN && ratio < NO_PACK_ZH_MAX_SHARE && !tallHan -> AutoPick.NEED_PACK
+                else -> AutoPick.JA
+            }
+        }
+
+        /** NOT_READY for manga-ocr (the Japanese base models). */
+        fun jaNotReady() = ComicException(ComicException.NOT_READY, "no recognizer", mapOf("missing" to listOf("ocr:${Lang.JA.code}")))
+
+        /** NOT_READY for the Chinese pack: [ids] are the absent files (ModelCatalog.ZH ids). */
+        fun zhNotReady(ids: List<String>) = ComicException(ComicException.NOT_READY, "zh pack missing", mapOf("missing" to ids))
+
+        /** MODEL_INVALID for the Chinese pack file [id]. */
+        fun zhInvalid(id: String) = ComicException(ComicException.MODEL_INVALID, "model invalid", mapOf("model" to id))
 
         /** Rejects pages the pipeline does not handle (size limits, webtoon strips). */
         fun checkPage(page: Raster) {

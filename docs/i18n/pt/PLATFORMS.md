@@ -6,7 +6,7 @@
 
 Android 7.0+. Escolha o APK para o seu dispositivo. A maioria dos celulares e tablets Android usa `arm64-v8a`.
 
-A tradução de páginas de HQ é um recurso opcional que só existe no Android: ela reconhece no aparelho o texto de HQs em japonês e desenha a tradução na página. Por enquanto, só aceita texto original em japonês. O texto reconhecido é enviado ao Google Translate; a imagem não é enviada. Os modelos de reconhecimento (cerca de 152 MB) só são baixados depois que você confirma e não entram no backup. Windows, iOS e Web não têm esse recurso.
+A tradução de páginas de HQ é um recurso opcional que só existe no Android: ela reconhece no aparelho o texto de HQs em japonês ou chinês e desenha a tradução na página. O idioma original pode ser escolhido ou detectado por página; por enquanto, coreano não tem suporte. O texto reconhecido é enviado ao Google Translate; a imagem não é enviada. Os modelos de reconhecimento (cerca de 152 MB, mais um pacote opcional de ~21 MB para chinês) só são baixados depois que você confirma e não entram no backup. Windows, iOS e Web não têm esse recurso.
 
 ## Windows
 

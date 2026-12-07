@@ -2097,7 +2097,7 @@
   "模型文件校验失败，请重新下载": "Model file verification failed. Download it again",
   "模型下载失败，请检查网络后重试": "Model download failed. Check your network and try again",
   "漫画翻译": "Comic translation",
-  "在本机识别日文漫画文字并翻译": "Recognize and translate Japanese comic text on this device",
+  "在本机识别日文和中文漫画文字并翻译": "Recognize and translate Japanese and Chinese comic text on this device",
   "翻译此页": "Translate this page",
   "重新翻译此页": "Translate this page again",
   "显示原图": "Show original",
@@ -2118,7 +2118,7 @@
   "删除后需要重新下载才能翻译。": "You'll need to download them again to translate.",
   "漫画翻译模型": "Comic translation models",
   "漫画翻译缓存": "Comic translation cache",
-  "识别出的页面文字会发送到谷歌翻译；页面图片不会上传，文字识别和绘制都在本机完成。目前只支持日文原文。": "Recognized page text is sent to Google Translate. Page images aren't uploaded; text recognition and drawing happen on this device. Only Japanese source text is supported for now.",
+  "识别出的页面文字会发送到谷歌翻译；页面图片不会上传，文字识别和绘制都在本机完成。目前支持日文和中文原文。": "Recognized page text is sent to Google Translate. Page images aren't uploaded; text recognition and drawing happen on this device. Japanese and Chinese source text is supported.",
   "此设备内存较少，翻译可能很慢或失败": "This device has little memory, so translation may be slow or fail",
   "排队中": "Queued",
   "读取图片": "Reading image",
@@ -2129,5 +2129,10 @@
   "翻译失败": "Translation failed",
   "点按重试": "Tap to retry",
   "翻译被系统中断，请稍后重试": "The system interrupted the translation. Try again later",
-  "存储空间不足，无法下载模型": "Not enough storage space to download the models"
+  "存储空间不足，无法下载模型": "Not enough storage space to download the models",
+  "原文语言": "Original language",
+  "自动：按页面文字判断。以假名为主用日文；几乎没有假名、只有横排汉字时用中文（中文需要先下载中文识别模型）": "Auto: decides from the page text. If kana predominates it uses Japanese; with almost no kana, only Chinese characters in horizontal lines, it uses Chinese (Chinese needs the Chinese recognition model downloaded first)",
+  "中文识别模型": "Chinese recognition model",
+  "删除中文识别模型？": "Delete the Chinese recognition model?",
+  "这一页是中文，请先下载中文识别模型": "This page is in Chinese. Download the Chinese recognition model first"
 }

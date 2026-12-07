@@ -77,13 +77,13 @@ internal class RegionBuilder(private val clusterer: RegionClusterer = RegionClus
             if (groups.isEmpty()) return regions
             val merged = HashMap<Int, Draft>()
             val gone = HashSet<Int>()
-            val sep = if (lang == Lang.JA) "" else " "
+            val sep = if (lang.cjk) "" else " "
             for ((_, members) in groups) {
                 val ordered = ReadingOrder.sort(members.map { it.value }, lang.rtlReading) { it.box }
                 val first = ordered.first()
                 merged[members.minOf { it.index }] = first.copy(
                     box = ordered.map { it.box }.reduce(Box::union),
-                    text = ordered.joinToString(sep) { it.text.trim() },
+                    text = if (lang == Lang.ZH) TextNorm.joinZh(ordered.map { it.text }) else ordered.joinToString(sep) { it.text.trim() },
                     lines = ordered.flatMap { it.lines },
                     vertical = ordered.count { it.vertical } * 2 >= ordered.size,
                     conf = ordered.minOf { it.conf },

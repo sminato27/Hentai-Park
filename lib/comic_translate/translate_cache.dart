@@ -33,24 +33,39 @@ class ComicTranslateCache {
   static String _hash(List<Object?> parts) =>
       sha256.convert(utf8.encode(jsonEncode(parts))).toString();
 
-  /// Analysis depends only on the image, source language and native pipeline.
+  /// Analysis depends only on the image, the REQUESTED OCR mode (`auto`, `ja`,
+  /// `zh`) and the native pipeline. The session's `langHint` is not part of it.
+  /// In `auto`, [zhPack] (the Chinese pack is installed and ready) changes the
+  /// key: without the pack a short Chinese page falls back to the Japanese OCR,
+  /// and that result must not be reused once the pack exists. `ja`, `zh` and
+  /// `auto` without the pack keep their original keys.
   static String analysisKey({
     required String contentSha,
-    required ComicLang source,
+    required ComicSourceMode mode,
     required int pipelineVersion,
-  }) => _hash(['a$keyVersion', contentSha, source.code, pipelineVersion]);
+    bool zhPack = false,
+  }) => _hash([
+    'a$keyVersion',
+    contentSha,
+    _modeMarker(mode, zhPack),
+    pipelineVersion,
+  ]);
+
+  static String _modeMarker(ComicSourceMode mode, bool zhPack) =>
+      mode == ComicSourceMode.auto && zhPack ? 'auto+zh' : mode.code;
 
   static String renderKey({
     required String contentSha,
-    required ComicLang source,
+    required ComicSourceMode mode,
     required String target,
     required String engineFingerprint,
     required int pipelineVersion,
     required int styleVersion,
+    bool zhPack = false,
   }) => _hash([
     'r$keyVersion',
     contentSha,
-    source.code,
+    _modeMarker(mode, zhPack),
     target,
     engineFingerprint,
     pipelineVersion,

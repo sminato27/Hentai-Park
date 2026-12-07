@@ -4,6 +4,7 @@ import com.hentaipark.hentai_park.comic.core.Cancel
 import com.hentaipark.hentai_park.comic.core.ComicException
 import com.hentaipark.hentai_park.comic.core.ModelCatalog
 import com.hentaipark.hentai_park.comic.core.ModelPaths
+import com.hentaipark.hentai_park.comic.core.OcrMode
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
@@ -13,6 +14,8 @@ import java.util.concurrent.ConcurrentHashMap
  *
  * The full SHA-256 check runs once per process and file: the result is remembered by (path, size, lastModified), so
  * the ~152 MB are not hashed again for every page. Hashing happens on the worker thread only.
+ *
+ * The Chinese pack ([zh], PP-OCRv5) is separate from [all]: it is never required, and hashed only when a page may use it.
  */
 class ModelStore(val dir: File) {
     class Entry(val id: String, val fileName: String, val spec: ModelCatalog.Spec) {
@@ -27,7 +30,13 @@ class ModelStore(val dir: File) {
     val all = listOf(detector, encoder, decoder, vocab)
     private val ocrJa = listOf(encoder, decoder, vocab)
 
-    val paths = ModelPaths(file(detector), file(encoder), file(decoder), file(vocab))
+    val zhDet = Entry("ocr_zh_det", "ppocr-v5-det.onnx", ModelCatalog.ZH_DET)
+    val zhRec = Entry("ocr_zh_rec", "ppocr-v5-rec.onnx", ModelCatalog.ZH_REC)
+    val zhDict = Entry("ocr_zh_dict", "ppocr-v5-dict.txt", ModelCatalog.ZH_DICT)
+    /** The optional Chinese pack; not in [all], so it never blocks the Japanese path. */
+    val zh = listOf(zhDet, zhRec, zhDict)
+
+    val paths = ModelPaths(file(detector), file(encoder), file(decoder), file(vocab), file(zhDet), file(zhRec), file(zhDict))
 
     fun file(e: Entry) = File(dir, e.fileName)
 
@@ -40,23 +49,52 @@ class ModelStore(val dir: File) {
 
     val detectorReady: Boolean get() = ready(detector)
     val ocrJaReady: Boolean get() = ocrJa.all(::ready)
+    val ocrZhReady: Boolean get() = zh.all(::ready)
 
     /** Ids absent or of the wrong size. */
     fun missing(): List<String> = all.filter { e -> file(e).let { !it.isFile || it.length() != e.spec.bytes } }.map { it.id }
 
-    /** Throws NOT_READY (missing ids) or MODEL_INVALID (first corrupt id). Worker thread: may hash the files. */
-    fun requireValid(cancel: Cancel) {
+    /**
+     * Throws NOT_READY (missing ids) or MODEL_INVALID (first corrupt id) for the base models. Worker thread: may hash
+     * the files. The Chinese pack is checked by [mode] (the OCR the page may use):
+     * - [OcrMode.JA]: not looked at.
+     * - [OcrMode.ZH]: required; absent files → NOT_READY (only those ids), wrong size or SHA-256 → MODEL_INVALID.
+     * - [OcrMode.AUTO]: optional. When every file is present it is verified, and the id of a bad one is returned (not
+     *   thrown: only a page that turns out to be Chinese fails, see AnalyzeOptions.zhInvalid). Absent files return null
+     *   (the core reports them if the page needs them).
+     */
+    fun requireValid(cancel: Cancel, mode: OcrMode = OcrMode.JA): String? {
         val missing = missing()
         if (missing.isNotEmpty()) throw ComicException(ComicException.NOT_READY, "models missing", mapOf("missing" to missing))
         for (e in all) {
-            val f = file(e)
-            val known = verified[f.path]?.takeIf { it.matches(f) }
-            val ok = known?.ok ?: run {
-                val stamp = Stamp(f.length(), f.lastModified(), ModelCatalog.verify(f, e.spec, cancel))
-                verified[f.path] = stamp
-                stamp.ok
+            if (!valid(e, cancel)) throw ComicException(ComicException.MODEL_INVALID, "model invalid", mapOf("model" to e.id))
+        }
+        when (mode) {
+            OcrMode.JA -> return null
+            OcrMode.ZH -> {
+                val absent = zh.filter { !file(it).isFile }.map { it.id }
+                if (absent.isNotEmpty()) throw ComicException(ComicException.NOT_READY, "models missing", mapOf("missing" to absent))
+                for (e in zh) {
+                    if (!valid(e, cancel)) throw ComicException(ComicException.MODEL_INVALID, "model invalid", mapOf("model" to e.id))
+                }
+                return null
             }
-            if (!ok) throw ComicException(ComicException.MODEL_INVALID, "model invalid", mapOf("model" to e.id))
+            OcrMode.AUTO -> {
+                if (zh.any { !file(it).isFile }) return null
+                return zh.firstOrNull { !valid(it, cancel) }?.id
+            }
+        }
+    }
+
+    /** Exact size and SHA-256 (remembered per path, size and modification time). */
+    private fun valid(e: Entry, cancel: Cancel): Boolean {
+        val f = file(e)
+        if (f.length() != e.spec.bytes) return false
+        val known = verified[f.path]?.takeIf { it.matches(f) }
+        return known?.ok ?: run {
+            val stamp = Stamp(f.length(), f.lastModified(), ModelCatalog.verify(f, e.spec, cancel))
+            verified[f.path] = stamp
+            stamp.ok
         }
     }
 
@@ -64,7 +102,7 @@ class ModelStore(val dir: File) {
     fun idsFor(coreNames: List<*>): List<String> = coreNames.flatMap { n ->
         when (n) {
             "ocr:ja" -> ocrJa.map { it.id }
-            else -> all.filter { it.coreName == n }.map { it.id }
+            else -> (all + zh).filter { it.coreName == n || it.id == n }.map { it.id }
         }
     }.distinct()
 

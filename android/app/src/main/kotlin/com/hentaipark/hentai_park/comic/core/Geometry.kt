@@ -14,15 +14,34 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-/** Source languages the pipeline reads. Only Japanese in the MVP (manga-ocr); zh/ko come with another recognizer. */
+/** Source languages the pipeline reads: Japanese (manga-ocr) and Chinese (PP-OCRv5, horizontal lines only). */
 enum class Lang(val code: String) {
-    JA("ja");
+    JA("ja"),
+    ZH("zh");
 
-    /** Reading order of balloons in a row. */
+    /**
+     * Reading order of balloons in a row. Chinese is left-to-right (JMComic pages are mostly webtoon slices); it only
+     * affects the order of the translation context.
+     */
     val rtlReading: Boolean get() = this == JA
+
+    /** Lines and balloon parts join without spaces (CJK script). */
+    val cjk: Boolean get() = this == JA || this == ZH
 
     companion object {
         fun fromCode(code: String?): Lang? = entries.firstOrNull { it.code == code }
+    }
+}
+
+/** Which OCR reads a page: a fixed language or [AUTO] (chosen per page by a short probe, see ComicPipeline.analyze). */
+enum class OcrMode(val code: String) {
+    AUTO("auto"),
+    JA("ja"),
+    ZH("zh");
+
+    companion object {
+        fun fromCode(code: String?): OcrMode? = entries.firstOrNull { it.code == code }
+        fun of(lang: Lang): OcrMode = when (lang) { Lang.JA -> JA; Lang.ZH -> ZH }
     }
 }
 
@@ -143,6 +162,27 @@ internal object TextNorm {
     fun isHangul(c: Char) = c.code in 0xAC00..0xD7AF || c.code in 0x1100..0x11FF || c.code in 0x3130..0x318F
     fun isCjkIdeograph(c: Char) = c.code in 0x4E00..0x9FFF || c.code in 0x3400..0x4DBF
     fun isCjk(c: Char) = isKatakana(c) || isHiragana(c) || isHangul(c) || isCjkIdeograph(c)
+    fun isKana(c: Char) = isKatakana(c) || isHiragana(c)
+    /**
+     * Kana letters only: hiragana U+3041..3096, katakana U+30A1..30FA and U+31F0..31FF. Leaves out the marks
+     * (ー ・ ゝ ゞ ヽ ヾ, the combining sound marks) that PP-OCR also emits for Chinese 一, —— or ….
+     */
+    fun isKanaLetter(c: Char) = c.code in 0x3041..0x3096 || c.code in 0x30A1..0x30FA || c.code in 0x31F0..0x31FF
+    /** CJK symbols and punctuation (U+3000..303F) and half/full-width forms (U+FF00..FFEF). */
+    fun isCjkPunct(c: Char) = c.code in 0x3000..0x303F || c.code in 0xFF00..0xFFEF
+    fun isAsciiAlnum(c: Char) = c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9'
+
+    /** Chinese line join: no separator, except one space between two ASCII letters/digits. */
+    fun joinZh(parts: List<String>): String {
+        val sb = StringBuilder()
+        for (p in parts) {
+            val t = p.trim()
+            if (t.isEmpty()) continue
+            if (sb.isNotEmpty() && isAsciiAlnum(sb.last()) && isAsciiAlnum(t.first())) sb.append(' ')
+            sb.append(t)
+        }
+        return sb.toString()
+    }
 
     /** Short, mostly katakana → onomatopoeia (Panelglass heuristic; punctuation and width folded out first). */
     fun looksLikeSfx(text: String): Boolean {

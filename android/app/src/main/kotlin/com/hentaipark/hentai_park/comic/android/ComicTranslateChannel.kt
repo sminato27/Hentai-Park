@@ -13,6 +13,7 @@ import com.hentaipark.hentai_park.comic.core.ComicEngine
 import com.hentaipark.hentai_park.comic.core.ComicException
 import com.hentaipark.hentai_park.comic.core.ComicPipeline
 import com.hentaipark.hentai_park.comic.core.Lang
+import com.hentaipark.hentai_park.comic.core.OcrMode
 import com.hentaipark.hentai_park.comic.core.RegionCodec
 import com.hentaipark.hentai_park.comic.core.RenderStyle
 import io.flutter.plugin.common.BinaryMessenger
@@ -79,28 +80,38 @@ class ComicTranslateChannel(context: Context, messenger: BinaryMessenger) {
             "memoryClassMb" to if (largeHeap) am.largeMemoryClass else am.memoryClass,
             "lowRam" to am.isLowRamDevice,
             "detectorReady" to store.detectorReady,
-            "ocr" to mapOf("ja" to mapOf("ready" to store.ocrJaReady)),
+            "ocr" to mapOf("ja" to mapOf("ready" to store.ocrJaReady), "zh" to mapOf("ready" to store.ocrZhReady)),
         )
     }
 
     private fun analyze(call: MethodCall, result: MethodChannel.Result) {
         val jobId = jobId(call)
         val input = inputFile(call)
-        if (call.argument<Any?>("sourceLang") != Lang.JA.code) throw ComicException(ComicException.BAD_ARGUMENT, "bad argument")
+        val mode = OcrMode.fromCode(call.argument<Any?>("sourceLang") as? String)
+            ?: throw ComicException(ComicException.BAD_ARGUMENT, "bad argument")
+        val rawHint = call.argument<Any?>("langHint")
+        val hint = if (rawHint == null) null else Lang.fromCode(rawHint as? String) ?: throw ComicException(ComicException.BAD_ARGUMENT, "bad argument")
+        // The hint only matters in AUTO; with one the page uses that OCR and nothing else.
+        val effectiveHint = if (mode == OcrMode.AUTO) hint else null
+        val needs = if (effectiveHint != null) OcrMode.of(effectiveHint) else mode
         engine().submit(jobId, { scope ->
-            store.requireValid(scope.cancel)
+            val zhInvalid = store.requireValid(scope.cancel, needs)
             progress(jobId, STAGE_DECODE, 0, 1)
             val bitmap = PageDecoder.decode(input)
             try {
                 scope.cancel.check()
                 progress(jobId, STAGE_DECODE, 1, 1)
-                // requireValid confirmed every SHA-256 above: a load failure now is never a corrupt download.
+                // requireValid confirmed every SHA-256 the page may use: a load failure now is never a corrupt download,
+                // except the Chinese file it reported bad (AUTO), which the core names when the page turns out Chinese.
                 val analysis = try {
-                    scope.pipeline().analyze(BitmapRaster(bitmap), Lang.JA, AnalyzeOptions(), scope.cancel) { stage, done, total ->
+                    scope.pipeline().analyze(
+                        BitmapRaster(bitmap), mode, effectiveHint, AnalyzeOptions(zhInvalid = zhInvalid), scope.cancel,
+                    ) { stage, done, total ->
                         progress(jobId, stage, done, total)
                     }
                 } catch (e: ComicException) {
-                    throw ComicException.afterModelsVerified(e)
+                    val reported = zhInvalid != null && e.code == ComicException.MODEL_INVALID && e.details?.get("model") == zhInvalid
+                    throw if (reported) e else ComicException.afterModelsVerified(e)
                 }
                 mapOf(
                     "width" to analysis.width,
@@ -108,6 +119,8 @@ class ComicTranslateChannel(context: Context, messenger: BinaryMessenger) {
                     "pipelineVersion" to ComicPipeline.PIPELINE_VERSION,
                     "regions" to RegionCodec.toMapList(analysis.regions),
                     "stats" to analysis.stats,
+                    "ocrLang" to analysis.ocrLang.code,
+                    "ocrDecided" to analysis.ocrDecided,
                 )
             } finally {
                 bitmap.recycle()
@@ -244,12 +257,12 @@ class ComicTranslateChannel(context: Context, messenger: BinaryMessenger) {
             ComicException.NOT_READY -> {
                 val raw = d["missing"] as? List<*> ?: emptyList<Any?>()
                 // Names that are already Dart ids pass through; the core's file names are mapped.
-                val ids = raw.filterIsInstance<String>().filter { n -> store.all.any { it.id == n } } + store.idsFor(raw)
+                val ids = raw.filterIsInstance<String>().filter { n -> (store.all + store.zh).any { it.id == n } } + store.idsFor(raw)
                 mapOf("missing" to ids.distinct())
             }
             ComicException.MODEL_INVALID -> {
                 val model = d["model"] as? String
-                val id = store.all.firstOrNull { it.id == model }?.id ?: store.idsFor(listOf(model)).firstOrNull()
+                val id = (store.all + store.zh).firstOrNull { it.id == model }?.id ?: store.idsFor(listOf(model)).firstOrNull()
                 if (id == null) null else mapOf("model" to id)
             }
             else -> null

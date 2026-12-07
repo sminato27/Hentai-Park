@@ -109,6 +109,9 @@ class _StoragePageState extends State<StoragePage> {
         comicModels = 0;
       }
       try {
+        comicModels += await (await service.zhModels())?.sizeOnDisk() ?? 0;
+      } catch (_) {}
+      try {
         comicCache = await service.cacheSize();
       } catch (_) {
         comicCache = 0;
@@ -213,7 +216,9 @@ class _StoragePageState extends State<StoragePage> {
     );
     if (!ok) return;
     await _run(() async {
-      await (await ComicTranslateService.instance.models())?.remove();
+      final service = ComicTranslateService.instance;
+      await (await service.models())?.remove();
+      await (await service.zhModels())?.remove();
     }, '');
   }
 

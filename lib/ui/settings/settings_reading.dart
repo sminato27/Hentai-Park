@@ -50,7 +50,7 @@ List<Widget> readingSettings(BuildContext context, AppSettings s) => [
         ListRow(
           title: tr('漫画翻译'),
           titleMaxLines: null,
-          subtitle: tr('在本机识别日文漫画文字并翻译'),
+          subtitle: tr('在本机识别日文和中文漫画文字并翻译'),
           trailing: const Icon(Icons.chevron_right_rounded),
           onTap: () => Nav.push(context, const ComicTranslateSettingsPage()),
         ),

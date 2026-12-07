@@ -4,8 +4,8 @@
  * Copyright 2026 smnexstudio. Licensed under the Apache License, Version 2.0
  * (http://www.apache.org/licenses/LICENSE-2.0). See the Panelglass NOTICE.
  *
- * Modified by the HentaiPark authors (2026): works on the core's internal line/draft types, Japanese only, keeps
- * the recogniser confidence and glyph size per region. Distributed as part of HentaiPark.
+ * Modified by the HentaiPark authors (2026): works on the core's internal line/draft types, keeps the recogniser
+ * confidence and glyph size per region; Chinese lines join without spaces (TextNorm.joinZh). Distributed as part of HentaiPark.
  */
 package com.hentaipark.hentai_park.comic.core
 
@@ -87,7 +87,7 @@ internal class RegionClusterer(
         val group = distinct(lines)
         val vertical = group.count { it.vertical } * 2 >= group.size
         val ordered = if (vertical) group.sortedByDescending { it.box.r } else group.sortedWith(compareBy({ it.box.t }, { it.box.l }))
-        val text = joinText(ordered.map { it.text }, cjk = lang == Lang.JA)
+        val text = if (lang == Lang.ZH) TextNorm.joinZh(ordered.map { it.text }) else joinText(ordered.map { it.text }, cjk = lang == Lang.JA)
         val box = ordered.map { it.box }.reduce(Box::union)
         val sizes = ordered.map { it.fontSizePx }.sorted()
         return Draft(

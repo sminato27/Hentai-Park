@@ -164,18 +164,42 @@ iOS 下载通过有限的 `beginBackgroundTask` 延长收尾时间，到期通�
 
 ## 漫画页翻译
 
-仅 Android。阅读器可把一页日文漫画在设备上翻译成所选语言：检测气泡与文字、日文 OCR、翻译、擦除原文并排入译文，结果缓存为 JPEG。功能默认关闭。阅读器只在用户主动使用翻译入口（工具栏按钮、页面菜单），或开启“打开时自动翻译”且模型就绪时才创建会话；没有会话时，阅读器不加图层、不扫描缓存，也不调用原生通道（开启“打开时自动翻译”时，打开阅读器会先调用一次原生 `init` 检查模型是否就绪）。例外是“存储空间”页和“设置 > 漫画翻译”页：打开时即使功能未使用也会调用原生 `init`，获取模型目录并统计模型与缓存大小；`init` 只创建模型目录、读取文件是否存在和大小，不加载 ONNX Runtime 或模型，也不计算 SHA-256。Windows、iOS 和 Web 没有这项功能。第三方声明见 [COMIC_TRANSLATE.md](licenses/COMIC_TRANSLATE.md)。
+仅 Android。阅读器可把一页日文或中文漫画在设备上翻译成所选语言：检测气泡与文字、OCR（日文用 manga-ocr，中文用 PP-OCRv5）、翻译、擦除原文并排入译文，结果缓存为 JPEG。OCR 按页面选择（见下文“原文语言与 OCR 选择”）；中文识别模型是可选的独立下载包。功能默认关闭。阅读器只在用户主动使用翻译入口（工具栏按钮、页面菜单），或开启“打开时自动翻译”且模型就绪时才创建会话；没有会话时，阅读器不加图层、不扫描缓存，也不调用原生通道（开启“打开时自动翻译”时，打开阅读器会先调用一次原生 `init` 检查模型是否就绪）。例外是“存储空间”页和“设置 > 漫画翻译”页：打开时即使功能未使用也会调用原生 `init`，获取模型目录并统计模型与缓存大小；`init` 只创建模型目录、读取文件是否存在和大小，不加载 ONNX Runtime 或模型，也不计算 SHA-256。Windows、iOS 和 Web 没有这项功能。第三方声明见 [COMIC_TRANSLATE.md](licenses/COMIC_TRANSLATE.md)。
 
 ### 流程
 
 1. `ComicTranslateSession`（`lib/comic_translate/session.dart`）在用户第一次使用翻译入口（工具栏按钮、页面菜单）时才创建；若 `comicTranslateAuto` 为真且模型已就绪，则打开阅读器时创建。它对当前页及其后最多 2 页自动排队，也可对单页手动翻译。
 2. 队列（`translate_queue.dart`）按到当前可见页的距离排序，向前的页优先，最多 2 页同时进行；原生阶段在服务内串行（并发 1），网络请求不占该额度。离开阅读器取消排队；最后一个翻译会话关闭后才释放原生会话。
 3. 页面字节取自 `ParkImage.pristineBytes()`，即解扰之后、裁剪之前的原图；以此字节的 SHA-256 参与缓存键。字节写入 `AppPaths.cache/comic_translate/work/` 供原生读取。超过 256 KB 的页在顶层函数 `_hashInIsolate`（`translate_service.dart`）里于 isolate 中计算哈希；不要改回 `translatePage` 内的闭包，闭包与同方法里捕获 `this` 的其他闭包共享上下文，会以 “object is unsendable” 失败，真实页面几乎都超过该阈值。
-4. `analyze`：Kotlin 一次解码（最长 20 MP），检测气泡与文字，对日文用 manga-ocr 识别，返回区域列表。结果以 JSON 写入缓存；换目标语言或引擎时复用，不重复 OCR。每页最多对 60 个识别目标做 OCR，总耗时上限 90 秒；超出的目标以 `UNREADABLE` 区域返回且不翻译，统计字段含 `ocrSkippedLimit`、`ocrSkippedBudget`、`ocrBudgetExceeded`、`unreadable`。因超时而不完整的分析（`ocrBudgetExceeded`）不写入缓存，其译图只显示、不入缓存（放在 `work/`，下次进程首次使用时清理），下次打开会重新分析。
+4. `analyze`：Kotlin 一次解码（最长 20 MP），检测气泡与文字，按“原文语言与 OCR 选择”的规则用 manga-ocr（日文）或 PP-OCRv5（中文）识别，返回区域列表与实际使用的 OCR 语言。结果以 JSON 写入缓存；换目标语言或引擎时复用，不重复 OCR。每页最多对 60 个识别目标做 OCR，总耗时上限 90 秒；超出的目标以 `UNREADABLE` 区域返回且不翻译，统计字段含 `ocrSkippedLimit`、`ocrSkippedBudget`、`ocrBudgetExceeded`、`unreadable`。因超时而不完整的分析（`ocrBudgetExceeded`）不写入缓存，其译图只显示、不入缓存（放在 `work/`，下次进程首次使用时清理），下次打开会重新分析。
 5. 翻译：只把可读且非拟声词的区域文本交给 `PageTranslator`。内置引擎 `GooglePageTranslator` 复用 `Translator` 的 Google 请求，每页一次请求（`[n]` 编号行，超过 500 字符分批；服务端返回 HTTP 400 或 414 时对该批退回逐气泡请求），回包编号对不上时退回逐气泡请求；HTTP 429 等待 30 秒。
 6. `render`：Kotlin 擦除原文并用系统 `Typeface.SANS_SERIF` 排入译文，输出 JPEG（质量 92）。Dart 原子改名到缓存，并把路径作为 `ParkImage.translatedPath` 交给阅读器显示。译图读取或解码失败时只删除该译图，回退显示原图，不使原图缓存失效。保存与分享译图时使用译后的 JPEG。
 
-拟声词（SFX）保持原样，不擦除也不翻译。
+拟声词（SFX）保持原样，不擦除也不翻译。中文拟声词不会被检测为拟声词（判断依赖片假名与谚文），会按普通文字翻译。
+
+### 原文语言与 OCR 选择
+
+设置键 `comicTranslateSource`（`reader` 领域，默认 `auto`）取 `auto`、`ja`、`zh` 之一，界面为“原文语言”（自动 / 日文 / 中文），设置页与阅读器翻译面板都有；会话的 `ComicTranslateSession.source` 在改动时丢弃已完成的页面并重新排队。`ComicSourceMode` 在 `lib/comic_translate/models.dart`。OCR 按页面选择，不是整本书一个设定：
+
+- `ja`：始终用 manga-ocr。`zh`：始终用 PP-OCRv5；中文包不在本机时，Dart 在调用原生之前抛出 `zhPackMissing`，角标与翻译面板引导用户下载中文包。
+- `auto`：对页面前 3 个识别目标（文字块）做探测，结果分“已判定”和“未判定”（`ocrDecided`）。下文的假名只计读到的平假名与片假名字母（U+3041–3096、U+30A1–30FA、U+31F0–31FF），长音符 `ー`、中点 `・` 和叠字符不计（PP-OCR 读中文的“一”“——”“…”时会输出这些符号），汉字指读到的 CJK 表意文字，假名占比 = 假名 /（假名 + 汉字），两者都为 0 时记 0。不能用“有没有假名”判断：只支持日文的 manga-ocr 读中文时会幻觉出少量假名（实测一页真实中文漫画是 31 个汉字中 1 个假名），所以按占比判断。
+  - **已安装中文包**时探测用 PP-OCR，依次判断，先满足的生效：
+    1. 假名不少于 2 个且假名占比不低于 0.15：日文（已判定）。
+    2. 有竖排行被丢弃，且被丢弃的竖排行不少于 PP-OCR 读出的横排行：日文（未判定）。横排行更多时，个别被丢弃的竖排行不否决中文证据。
+    3. 汉字不少于 4 个且平均置信度不低于 0.80：中文（已判定）。
+    4. 汉字不少于 2 个且平均置信度不低于 0.80：只对这一页用中文（未判定）。
+    5. 其余：日文（未判定）。
+  - **没有中文包**时探测用 manga-ocr，依次判断；若页面是日文，探测的读取结果直接复用，不重读：
+    1. 假名不少于 2 个且假名占比不低于 0.20：日文（已判定）。
+    2. 汉字不少于 6 个、假名占比低于 0.08，且没有高度不小于宽度 1.5 倍的汉字裁剪：判为中文页面，通道返回 `NOT_READY`，详情列出缺少的 `ocr_zh_det`、`ocr_zh_rec`、`ocr_zh_dict`（中文包文件存在但已损坏时返回 `MODEL_INVALID`），界面请用户下载中文包。
+    3. 其余：日文（未判定）。
+- `langHint`：阅读器会话保存“已判定”结果的语言，并作为 `langHint` 发给后续页面，避免只有几个字的页面（如条漫切片）改变 OCR。它不进入缓存键；改变原文语言设置或更换原文语言时清除。
+  - 提示为 `ja`：直接用 manga-ocr，不做探测。该提示被信任，因此日文章节中夹着的单独一页中文，无论是否安装中文包都不会被发现；对该页强制重新翻译时 Dart 会话不发送提示，该页重新探测。
+  - 提示为 `zh`：所有目标都用 PP-OCR；读完后若假名占比不低于 0.15 且假名不少于 2 个，则把该页按日文重读（统计字段 `hintOverride`），结果为日文（已判定），会话的提示改为 `ja`。
+  - 固定模式 `ja` 与 `zh` 不使用 `langHint`，也不会被纠正。
+- `auto` 的统计字段（`stats`）：`ocrAuto`、`probeCrops`、`probeKana`、`probeHan`、`probeKanaRatio`、`probeConf`、`probeVertical`、`probeLines`（探测中 PP-OCR 读出的横排行数）、`probeTallHan`、`hintOverride`、`zhProbeError`（探测时 PP-OCR 加载或运行失败、已改用 manga-ocr 探测；只记布尔值，不含错误文本）；原生结果另有字符串字段 `probePick`（探测结果），但 Dart 的 `stats` 只保留数字和布尔值，它不会到达 Dart。中文读取另有 `zhVerticalLinesSkipped`（被丢弃的竖排行数）与 `zhLinesCapped`。
+- 代价：安装了中文包后，每个会话在 `auto` 下的第一页要多付一次 PP-OCR 探测的耗时。
+- 风险：只有汉字、横排的日文页面可能被当作中文处理；请在设置或阅读器翻译面板中把原文语言选为“日文”。
 
 ### 原生通道
 
@@ -183,40 +207,45 @@ iOS 下载通过有限的 `beginBackgroundTask` 延长收尾时间，到期通�
 
 | 方法 | 作用 |
 | --- | --- |
-| `init` | 返回流水线版本、模型目录、ABI、SDK、内存等级、是否低内存设备和模型就绪状态；只做目录与文件检查 |
-| `analyze` | 输入图片路径与源语言 `ja`，返回尺寸与区域列表 |
+| `init` | 返回流水线版本（`PIPELINE_VERSION=2`）、模型目录、ABI、SDK、内存等级、是否低内存设备和模型就绪状态（含 `ocr.zh.ready`：中文包文件是否齐全）；只做目录与文件检查 |
+| `analyze` | 输入图片路径、`sourceLang`（`auto`、`ja` 或 `zh`）和可选的 `langHint`（仅 `auto` 时发送），返回尺寸与区域列表；`ocrLang`（实际使用的 OCR）与 `ocrDecided`（`auto` 是否由页面本身判定）在回包顶层，不在 `stats` 内 |
 | `render` | 输入图片路径、输出路径、目标语言、是否从右到左（仅阿拉伯语）和带译文的区域，输出 JPEG |
 | `cancel` | 取消指定 `jobId`，并终止正在运行的模型调用 |
 | `release` | 取消并排队关闭 ONNX 会话 |
 
-原生到 Dart 只有 `progress` 事件（`decode`、`detect`、`ocr`、`render`），错误经 `PlatformException.code` 返回：`BAD_ARGUMENT`、`NOT_READY`、`TOO_LARGE`、`DECODE_FAILED`、`UNSUPPORTED`、`OOM`、`CANCELLED`、`MODEL_INVALID`、`OCR_FAILED`、`INTERNAL`。图片与输出路径必须在 `cacheDir`、`filesDir` 或 `noBackupFilesDir` 之内（按规范路径校验）；区域列表同样视为不可信输入，缓存中读回的区域也经过校验。
+原生到 Dart 只有 `progress` 事件（`decode`、`detect`、`ocr`、`render`），错误经 `PlatformException.code` 返回（中文包缺文件时 `NOT_READY` 的详情列出缺少的模型 id：`ocr_zh_det`、`ocr_zh_rec`、`ocr_zh_dict`；`MODEL_INVALID` 的详情带出校验失败文件的 id，Dart 据此只把对应的包标为需要重新下载）：`BAD_ARGUMENT`、`NOT_READY`、`TOO_LARGE`、`DECODE_FAILED`、`UNSUPPORTED`、`OOM`、`CANCELLED`、`MODEL_INVALID`、`OCR_FAILED`、`INTERNAL`。图片与输出路径必须在 `cacheDir`、`filesDir` 或 `noBackupFilesDir` 之内（按规范路径校验）；区域列表同样视为不可信输入，缓存中读回的区域也经过校验。
 
 一个名为 `park-comic` 的工作线程串行执行所有任务并独占 ONNX 会话。会话只在该线程上关闭，绝不在运行中或主线程关闭：`onTrimMemory`（`TRIM_MEMORY_RUNNING_LOW` 及更严重，含应用进入后台）、`release` 与 `cleanUpFlutterEngine` 只发出取消信号并把关闭排到队尾。因此应用进入后台会取消正在翻译的页面，Dart 收到 `CANCELLED`；若该页不是 Dart 自己取消的，会话把它重新排队，最多 2 次，仍被取消则显示“翻译被系统中断，请稍后重试”。`OrtEnvironment` 是进程内单例，从不关闭。
 
 ### 模型
 
-- 位置：`noBackupFilesDir/comic/models`。因不在 Auto Backup 范围，且四个文件合计约 152 MB，超过 25 MB 的备份额度，所以模型不进入系统备份，也不进入 `.parkbak`。
+- 两个下载包，状态与进度各自独立（`ComicTranslateService.models()` 管基础包，`zhModels()` 管中文包）：基础包（检测器与 manga-ocr）四个文件合计约 152 MB，日文翻译只依赖它；中文包（PP-OCRv5）三个文件合计 21,340,028 字节，可选，缺它不影响日文流水线。
+- 位置：`noBackupFilesDir/comic/models`，两个包在同一目录。因不在 Auto Backup 范围，且基础包超过 25 MB 的备份额度，所以模型不进入系统备份，也不进入 `.parkbak`。
 - 来源、提交、大小与 SHA-256 固定在 `lib/comic_translate/model_catalog.dart`，Kotlin 侧在 `comic/core/ModelPaths.kt` 保存同一份；两处与 [COMIC_TRANSLATE.md](licenses/COMIC_TRANSLATE.md#下载的模型) 必须一致，改动时同时更新。
+- 中文包文件（保存名；仓库 `webnn/PP-OCRv5-ONNX`，提交 `006b4419a415072fbb16a1d7d0d8548f789a8fae`，第三方 ONNX 转换）：`ppocr-v5-det.onnx`、`ppocr-v5-rec.onnx`、`ppocr-v5-dict.txt`；下载主机、重定向、SHA-256 与续传规则与基础包相同。
 - 下载由 Dart 的 `ComicModelDownloader` 完成：`.part` 文件、`Range` 续传、边下边算 SHA-256、校验后原子改名。主机限 `huggingface.co`、`*.huggingface.co`、`*.hf.co`，仅 HTTPS、无凭据、最多 5 次重定向；遵循 `downloadWifiOnly` 与代理设置，并复用 `BackgroundDownloads` 的前台服务。没有改动 `lib/game/downloads.dart`。
 - Kotlin 在第一次 `analyze` 时（每个进程每个文件一次）校验大小与完整 SHA-256，之后按路径、大小和修改时间记忆结果；校验失败返回 `MODEL_INVALID`，Dart 把模型标为需重新下载，不自动删除文件。校验通过后 ONNX 加载失败只返回 `INTERNAL`（内存不足时返回 `OOM`），不会触发重新下载。
-- 删除模型在阅读器翻译面板、设置的“漫画翻译”页或“存储”页。
+- 删除模型在阅读器翻译面板、设置的“漫画翻译”页（两个包各有一节，可分别下载与删除）或“存储”页（合计两个包的大小，一并删除）。
 
 ### 缓存
 
 - 位置：`AppPaths.cache/comic_translate/`，其中 `analysis/<ab>/<key>.json` 保存区域，`render/<ab>/<key>.jpg` 与同名 `.json` 保存译图与译文，`work/` 保存临时输入。
-- 键：分析键由页面字节哈希、源语言和流水线版本组成，不含目标语言与引擎；译图键再加入目标语言、引擎指纹（`google:1`）和样式版本。
+- 键：分析键由页面字节哈希、请求的原文语言模式（`auto`、`ja` 或 `zh`）和流水线版本组成，不含目标语言与引擎；会话的 `langHint` 不进入键（同一页在 `auto` 下的结果不随提示变化）；已安装并就绪中文包时，`auto` 的两种键用标记 `auto+zh` 代替 `auto`，所以没有中文包时分析过的页面（短中文页会退回日文 OCR）在安装后会重新分析，`ja`、`zh` 和未安装中文包的 `auto` 键不变；在 ZH 提示下得到的分析仍存在 `auto` 键下，新会话直接复用它而不再探测；译图键再加入目标语言、引擎指纹（`google:2`）和样式版本。
 - 容量上限 400 MB，按访问时间 LRU 淘汰，当前会话正在显示的译图被固定。索引在第一次使用时才建立。
 - 无痕模式（`AppSettings.incognito`）：分析与译图只写入 `comic_translate/tmp-<会话>/`，会话结束时删除；上次残留的 `tmp-*` 与 `work/` 只在本进程第一次使用该功能时清理，不在启动阶段、也不在订阅后台任务里清理。
 - 设置的“存储”页显示并可清除缓存与模型。
 
 ### 设置与备份
 
-- 新增两个设置键，归入 `reader` 领域：`comicTranslateTarget`（默认空，表示跟随界面语言；否则必须是 `PublicContract.translationLanguages` 中的值）和 `comicTranslateAuto`（默认 `false`）。它们不在本机专用清单里，随 `.parkbak` 导出；校验在 `lib/core/settings_validation.dart`。Windows 的 `DomainKeys` 未改动；Windows 与 Web 读取含这两个键的备份时是否会忽略未知键，没有在本次验证。
+- 新增三个设置键，归入 `reader` 领域：`comicTranslateTarget`（默认空，表示跟随界面语言；否则必须是 `PublicContract.translationLanguages` 中的值）、`comicTranslateAuto`（默认 `false`）和 `comicTranslateSource`（默认 `auto`，只接受 `auto`、`ja`、`zh`）。它们不在本机专用清单里，随 `.parkbak` 导出；校验在 `lib/core/settings_validation.dart`。Windows 的 `DomainKeys` 未改动；Windows 与 Web 读取含这三个键的备份时是否会忽略未知键，没有在本次验证。
 - 模型文件与翻译缓存不进入备份，换设备后需要重新下载模型。
 
 ### 限制
 
-- 仅日文原文（`ja`）；目标语言是应用支持的九种语言之一，或跟随界面语言。仅 Android。
+- 原文只支持日文与中文（繁体与简体都按中文处理，翻译源语言固定为 `zh-CN`）；韩文尚未支持。目标语言是应用支持的九种语言之一，或跟随界面语言。仅 Android。
+- 竖排中文不读取：高度不小于宽度 1.5 倍的识别行被丢弃。中文拟声词不会被检测。
+- `auto` 下，只有汉字、横排的日文页面（例如只有汉字的标题页）可能被当作中文处理：没有中文包时，汉字不少于 6 个、假名占比低于 0.08 的页面会要求下载中文包；已安装中文包时，汉字不少于 2 个且置信度达标的页面会按中文读取。这时在设置或阅读器翻译面板中选“日文”即可。
+- 带有 `ja` 提示的会话不做探测，无论是否安装中文包，日文章节里单独夹的一页中文都不会被发现；对该页强制重新翻译时，Dart 会话不发送 `langHint`，该页重新探测；固定的 `ja` 与 `zh` 模式不会被纠正。
 - 单页最多 20 MP（`TOO_LARGE`）；高宽比大于 2.2 的长图（条漫）、带 EXIF 旋转的图片和动图返回 `UNSUPPORTED`，不分块。
 - 单页最多 200 个区域，每段文本最多 2000 字符。OCR 在通道层最多生成 96 个标记（核心默认 48，用于避免长气泡被截断）。
 - 阅读顺序只按行从右到左，没有分格切割，格子不规则的漫画可能顺序出错，只影响翻译上下文，不影响排字位置。
@@ -228,7 +257,7 @@ iOS 下载通过有限的 `beginBackgroundTask` 延长收尾时间，到期通�
 ### 隐私与诊断
 
 - 只有 OCR 识别出的文字作为查询参数发往 `translate.googleapis.com`；图片、文件名、站点和作品信息不发送。设备端完成检测、OCR、擦除与排字。界面面板与设置页都有同样的说明。
-- 模型下载只访问 Hugging Face 的固定地址，不附带账号或阅读信息。
+- 模型下载只访问 Hugging Face 的固定地址，不附带账号或阅读信息。中文包与基础包来自同一主机（`huggingface.co`），识别中文页面不会让任何新的内容离开设备：发出的仍只有 OCR 识别出的文字。
 - 诊断事件名 `comic_translate`（`event` 白名单格式 `^[a-z][a-z_]{0,31}$`），由 `ComicTranslateSession` 通过 `AppLog.error` 写入，字段仅有错误代码（`UNSUPPORTED`、`CONFIG`、`NETWORK`、`PARSE`、`UNKNOWN`）、翻译请求失败时的 HTTP 状态、固定的应用文案键，以及内存不足时的 `reason=LOW_MEMORY`。不记录 OCR 文字、译文、URL 或路径；Kotlin 侧的错误消息也是固定文案，不含这些内容。取消不记录。
 
 ### 验证命令
@@ -249,11 +278,11 @@ $env:JAVA_HOME='<JDK 21 目录>'
 
 ### 验证边界
 
-截至引入该功能的提交，没有在真机或模拟器上运行过：Flutter 与 Kotlin 之间的真实通道、ONNX Runtime 在 ART 与 ARM 上的加载与耗时、`onTrimMemory` 与引擎销毁时的行为、`AndroidTextPainter`（`StaticLayout`）的实际排字、动图与旋转图的检测、真实 OOM、手机上对约 152 MB 模型做 SHA-256 的耗时，以及完整的“打开阅读器、翻译、换章、退出”流程。已验证的是：JVM 上的流水线（样张是西方漫画，横排、白色气泡，没有竖排日文漫画、自由文字覆盖在画面上或拟声词）、Dart 层与界面组件测试、三个 ABI 的 release 构建。Google 翻译只用模拟响应测试过；一次实时检查中编号行在多种语言下保留，另一次请求遇到 HTTP 429。
+截至引入该功能的提交，没有在真机或模拟器上运行过：Flutter 与 Kotlin 之间的真实通道、ONNX Runtime 在 ART 与 ARM 上的加载与耗时、`onTrimMemory` 与引擎销毁时的行为、`AndroidTextPainter`（`StaticLayout`）的实际排字、动图与旋转图的检测、真实 OOM、手机上对约 152 MB 模型做 SHA-256 的耗时，以及完整的“打开阅读器、翻译、换章、退出”流程。中文 OCR（PP-OCRv5）与 `auto` 的页面判定同样没有在真机上运行，中文页面在手机上的识别质量与耗时没有数据。已验证的是：JVM 上的流水线（样张是西方漫画，横排、白色气泡，没有竖排日文漫画、自由文字覆盖在画面上或拟声词）、Dart 层与界面组件测试、三个 ABI 的 release 构建。Google 翻译只用模拟响应测试过；一次实时检查中编号行在多种语言下保留，另一次请求遇到 HTTP 429。
 
 ### 第二阶段（未做）
 
-- 中文、韩文：需要开放语言的 OCR（计划用 PP-OCR 的 ONNX 模型）；目前 `Lang` 只有 `JA`。
+- 韩文：需要对应的 OCR 模型与流水线；目前只有日文与中文。
 - 本地大语言模型翻译引擎，以及 `openai`、ML Kit 引擎（`PageTranslator` 接口已预留，当前只有 `google`）。
 - 拟声词的翻译与重绘。
 - 条漫长图的分块处理。

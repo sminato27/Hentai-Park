@@ -53,6 +53,17 @@ class ComicEngine(
         models.decoder to ModelCatalog.DECODER, models.vocab to ModelCatalog.VOCAB,
     ).filter { (f, s) -> !f.isFile || f.length() != s.bytes }.map { it.second.fileName }
 
+    /**
+     * Why the Chinese pack cannot be used (no hashing): NOT_READY with the absent ids, MODEL_INVALID for a file of the
+     * wrong size, or null when it is usable. Never part of [missingModels]: the Japanese path does not need it.
+     */
+    fun zhPackError(): ComicException? {
+        val absent = models.zh.filter { (f, _) -> f == null || !f.isFile }.map { it.second.id }
+        if (absent.isNotEmpty()) return ComicPipeline.zhNotReady(absent)
+        val short = models.zh.firstOrNull { (f, s) -> f!!.length() != s.bytes } ?: return null
+        return ComicPipeline.zhInvalid(short.second.id)
+    }
+
     val isShutdown: Boolean get() = executor.isShutdown
 
     /**
@@ -126,8 +137,16 @@ class ComicEngine(
         check(Thread.currentThread() === worker) { "pipeline used off the worker thread" }
         pipeline?.let { return it }
         val ocr = MangaOcr(models.encoder, models.decoder, models.vocab, threads, ocrMaxTokens)
-        return ComicPipeline(ComicTextDetector(models.detector, threads)) { lang -> if (lang == Lang.JA) ocr else null }
-            .also { pipeline = it }
+        // PP-OCR sessions open on the first Chinese read and close with the pipeline (OOM, release, trim memory).
+        val zh = if (models.zhDet != null && models.zhRec != null && models.zhDict != null) {
+            PpOcr(models.zhDet, models.zhRec, models.zhDict, threads)
+        } else null
+        return ComicPipeline(ComicTextDetector(models.detector, threads), zhUnavailable = ::zhPackError) { lang ->
+            when (lang) {
+                Lang.JA -> ocr
+                Lang.ZH -> zh
+            }
+        }.also { pipeline = it }
     }
 
     /** Worker thread only (it is only ever run as a queued command or from a job's failure path). */
