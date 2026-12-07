@@ -26,15 +26,26 @@ const only = process.env.ONLY_LOCALES
   ? new Set(process.env.ONLY_LOCALES.split(',').map((item) => item.trim()).filter(Boolean))
   : null;
 const locales = only ? allLocales.filter(([locale]) => only.has(locale)) : allLocales;
+if (only) {
+  const known = new Set(allLocales.map(([locale]) => locale));
+  for (const code of only) {
+    if (!known.has(code)) console.warn(`ONLY_LOCALES: unknown locale "${code}"`);
+  }
+  if (locales.length === 0) {
+    console.error('ONLY_LOCALES: no valid locale left, nothing to generate');
+    process.exit(1);
+  }
+}
 
 const terms = Object.entries(source.tags)
   .filter(([key]) => namespaces.has(key.split(':', 1)[0]))
   .map(([key, translation]) => ({
+    namespace: key.split(':', 1)[0],
     key: key.slice(key.indexOf(':') + 1),
     translation,
   }))
   .filter(({ key, translation }) => key.trim() && translation.trim())
-  .concat(publicTerms.map((key) => ({ key, translation: publicChinese[key] ?? key })))
+  .concat(publicTerms.map((key) => ({ namespace: '', key, translation: publicChinese[key] ?? key })))
   .filter((term, index, all) => all.findIndex((item) => item.key === term.key) === index)
   .sort((a, b) => b.key.length - a.key.length || a.key.localeCompare(b.key));
 
@@ -91,13 +102,34 @@ async function translateAll(values, target) {
   return result;
 }
 
+// Machine translation mangles proper nouns and sometimes returns junk, and these
+// terms are inserted as fixed translations into lorebook text. Parody titles are
+// work names, so they keep the key and are never sent to the translator.
+async function translateTerms(list, target) {
+  const pending = list.filter((term) => term.namespace !== 'parody');
+  const translated = await translateAll(pending.map((term) => term.key), target);
+  const byKey = new Map(pending.map((term, index) => [term.key, (translated[index] ?? '').trim()]));
+  return list.map((term) => {
+    const value = byKey.get(term.key);
+    if (!value) return term.key;
+    // Case-only differences carry no information, keep the original key.
+    if (value.toLowerCase() === term.key.toLowerCase()) return term.key;
+    const extraSentence = /\.\s+\p{L}/u.test(value) && !/\.\s+\p{L}/u.test(term.key);
+    if (/autodesk/i.test(value) || value.length > Math.max(2 * term.key.length + 12, 40) || extraSentence) {
+      console.warn(`sanity check rejected translation, keeping key: ${term.key}`);
+      return term.key;
+    }
+    return value;
+  });
+}
+
 await mkdir('assets/worldbook_terms', { recursive: true });
 for (const [locale, target] of locales) {
   const translations = locale === 'zh-Hans'
     ? terms.map((term) => term.translation)
     : locale === 'en'
     ? terms.map((term) => term.key)
-    : await translateAll(terms.map((term) => term.key), target);
+    : await translateTerms(terms, target);
   const output = {
     schema: 2,
     type: 'worldbook-terms',
