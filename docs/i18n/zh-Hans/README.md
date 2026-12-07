@@ -1,0 +1,109 @@
+[简体中文](README.md) · [繁體中文](../zh-Hant/README.md) · [日本語](../ja/README.md) · [한국어](../ko/README.md) · [English](../en/README.md) · [Español](../es/README.md) · [Português (Brasil)](../pt/README.md) · [Русский](../ru/README.md) · [العربية](../ar/README.md)
+
+<p align="center"><img src="../../images/banner.svg" alt="HentaiPark · 18+" width="100%"></p>
+
+<p align="center"><strong>成人内容聚合客户端。发现、阅读、观看与收藏，一站完成。</strong></p>
+
+<p align="center">汇聚本子、里番、JAV、写真、视频、小说与游戏，跨站检索与内容管理贯穿阅读、观看和收藏。</p>
+
+<p align="center">
+  <a href="https://github.com/twobirdsfly/Hentai-Park/releases/latest"><img src="https://img.shields.io/github/v/release/twobirdsfly/Hentai-Park?label=Download&amp;color=C96442" alt="Download"></a>
+  <img src="https://img.shields.io/badge/18%2B-Adult_content-C96442" alt="18+">
+  <img src="https://img.shields.io/badge/Android_7.0%2B-333333" alt="Android 7.0+">
+</p>
+
+<p align="center"><a href="https://github.com/twobirdsfly/Hentai-Park/releases/latest">下载</a> · <a href="#screenshots">产品演示</a> · <a href="#features">功能</a> · <a href="#faq">常见问题</a> · <a href="https://github.com/twobirdsfly/Hentai-Park/issues">反馈</a></p>
+
+> **18+** 仅限成年人在当地法律允许的范围内使用。内容来自第三方站点；HentaiPark 不托管原站内容。
+
+## 下载与平台
+
+**[下载](https://github.com/twobirdsfly/Hentai-Park/releases/latest)**
+
+**日常使用推荐 Android 手机版。** 目前仅 Android 手机版的功能、界面显示和交互体验经过实机测试。Windows 和 iOS 版尚未具备 Android 版的全部功能。
+
+- **Android 7.0+** — 多数 Android 手机和平板选择 `arm64-v8a`。
+- Windows 提供 x64 和 ARM64 安装程序与便携 ZIP。
+- iOS 支持 iOS 15 及以上系统，IPA 安装前需要签名，功能差异见[平台说明](../../PLATFORMS.md#ios)。
+- Web 演示版仅供试用，暂不建议作为日常使用的主客户端。可[自行部署](../../../clients/web/DEPLOYMENT.md)，每个实例供一人使用，远程访问需要 HTTPS 和实例凭据。各端没有自动同步。
+
+[平台说明与安装方法](../../PLATFORMS.md)
+
+<a id="screenshots"></a>
+
+## 产品演示
+
+https://github.com/user-attachments/assets/165f1524-9084-4437-bebb-fa9e23ebd316
+
+## 快速上手
+
+1. 在「发现」选择内容分类，浏览站点，或搜索作品、标签、链接与番号。
+2. 打开作品阅读或播放；将作品加入「收藏」，需要离线时选择下载。
+3. 从主页「继续看 → 全部」接着看，在「收藏 → 更新」查看新章节。
+
+需要登录或代理的站点，可在「我的 → 站点」与「我的 → 网络」中设置。
+
+<a id="features"></a>
+
+## 功能概览
+
+| 功能 | 使用体验 |
+| --- | --- |
+| 跨站检索 | 按二次元、三次元和媒体类型筛选，多站搜索；粘贴链接或番号直达作品。 |
+| 阅读与观看 | 吃瓜图文与视频；漫画滚动、翻页与双页阅读；视频选集、倍速和续播；小说书签、标注与朗读。 |
+| 收藏与追更 | 分组整理收藏，保留阅读进度，查看新章节，订阅作者、频道与关键词。 |
+| 在线游戏 | 免下载安装包游玩网页游戏，可切换全屏与虚拟按键。 |
+| 离线与导出 | 下载漫画、视频、音声、小说、帖子与文章附件和游戏资源；导入导出 CBZ，将已完成的图集章节导出 PDF。 |
+| 榜单与反搜 | 浏览本子、里番与 JAV 榜单，用图片查找作品线索。 |
+| 作品资料 | 浏览、搜索与筛选作品资料，查看榜单原站详情，选择详情与搜索站点。 |
+| 原站互动信息 | 查看支持站点的评论、回复与图片，在支持的直播间显示弹幕。 |
+| 翻译与过滤 | 翻译标题、章节名、简介、标签、评论、正文、文本字幕和弹幕；当前语言词包优先，按标签屏蔽内容。 |
+| 隐私与备份 | 应用锁、无痕浏览、封面模糊，以及支持平台上的防截屏；备份收藏、进度、订阅与设置。 |
+
+## 支持的站点与服务
+
+[查看完整站点清单、排行榜与图片反搜服务](../../SITES.md)
+
+**第三方插件**由各自的作者独立发布和维护。README 中的仓库推荐仅供参考，安装插件或更新前，请自行判断其安全性。
+
+<a id="faq"></a>
+
+## 必要限制与常见问题
+
+酒馆会把消息、角色设定、用户人格及匹配的世界书内容发送给所选的 OpenAI 兼容服务，可能产生费用。书库备份未加密，可含已保存的角色和会话。新版 Web 导出会排除模型连接、参数和密钥。旧备份可能含有这些数据，升级后旧文件中的密钥仍然存在，请妥善保管。参见[酒馆与世界书](../../SITES.md)。
+
+不同站点提供的阅读、播放、评论、订阅和下载能力各不相同，以应用内实际显示为准。站点更新可能要求先升级应用。
+
+图片反搜会将图片发送至所选服务；本机反搜历史未加密。手动登录时密码与 Cookie 可见，请留意屏幕分享。
+
+**站点打不开或内容不可用？**
+
+先检查网络，再按应用提示登录、完成年龄确认或站点验证。部分地区可能需要 VPN 或代理；内容与权限由原站决定。 可自动处理的生日验证只在本机已确认成年后填写固定日期 1999-12-31，不读取真实生日。
+
+**评论和弹幕可以发送吗？**
+
+评论、回复与直播弹幕仅供阅读。部分游戏资源站需要回复解锁时，会先显示回复内容，经你确认后才发送。
+
+**如何保留收藏和进度？**
+
+在「我的 → 备份」导出或恢复 .parkbak。恢复会合并数据，不包含下载文件；可选择携带 Cookie 等站点登录与确认状态，供其他设备复用，过期或绑定设备的会话可能需要重新验证。备份未加密，请妥善保管。 在线游戏存档不包含在 .parkbak 中；游戏内单独导入导出仅覆盖 localStorage，不含 IndexedDB，导出文件未加密。
+
+**如何反馈问题？**
+
+通过 Issues 提供应用版本、站点名称和复现步骤。请隐藏账号、Cookie、Token、备份文件与完整签名链接。
+
+[日志说明](../../DIAGNOSTICS.md)
+
+## Star History
+
+<a href="https://www.star-history.com/#twobirdsfly/Hentai-Park&amp;Date">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=twobirdsfly/Hentai-Park&amp;type=Date&amp;theme=dark">
+    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=twobirdsfly/Hentai-Park&amp;type=Date">
+    <img alt="Star 数量随日期变化" src="https://api.star-history.com/svg?repos=twobirdsfly/Hentai-Park&amp;type=Date">
+  </picture>
+</a>
+
+---
+
+[AGPL-3.0 · 许可证](../../../LICENSE) · [第三方声明](../../licenses/README.md) · [平台说明](../../PLATFORMS.md)

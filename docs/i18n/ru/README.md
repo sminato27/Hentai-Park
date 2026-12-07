@@ -1,4 +1,4 @@
-[简体中文](../../../README.md) · [繁體中文](../zh-Hant/README.md) · [日本語](../ja/README.md) · [한국어](../ko/README.md) · [English](../en/README.md) · [Español](../es/README.md) · [Português (Brasil)](../pt/README.md) · [Русский](README.md) · [العربية](../ar/README.md)
+[简体中文](../zh-Hans/README.md) · [繁體中文](../zh-Hant/README.md) · [日本語](../ja/README.md) · [한국어](../ko/README.md) · [English](../en/README.md) · [Español](../es/README.md) · [Português (Brasil)](../pt/README.md) · [Русский](README.md) · [العربية](../ar/README.md)
 
 <p align="center"><img src="../../images/banner.svg" alt="HentaiPark · 18+" width="100%"></p>
 
