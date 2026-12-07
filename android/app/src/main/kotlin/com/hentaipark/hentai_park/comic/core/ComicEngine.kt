@@ -73,8 +73,8 @@ class ComicEngine(
                 value = work(Scope(jobId, cancel))
             } catch (t: Throwable) {
                 error = ComicException.from(t)
-                // After an OOM the sessions are the largest thing we can give back.
-                if (t is OutOfMemoryError) closeNow()
+                // After an OOM (JVM heap or a native allocation inside ORT) the sessions are the largest thing we can give back.
+                if (t is OutOfMemoryError || error.code == ComicException.OOM) closeNow()
             } finally {
                 jobs.remove(jobId, cancel)
             }

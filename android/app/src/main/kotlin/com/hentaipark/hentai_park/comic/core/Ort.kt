@@ -33,17 +33,53 @@ internal object Ort {
         setIntraOpNumThreads(threads.coerceIn(1, 4))
     }
 
-    /** Opens [file]; any failure (missing, truncated, not a model) is [ComicException.MODEL_INVALID]. */
-    fun open(file: File, threads: Int, name: String): OrtSession {
+    /**
+     * Opens [file]. A load failure is classified by [loadFailure]: memory → OOM, a file that is not a valid model →
+     * MODEL_INVALID (only when [shaVerified] is false), anything else → INTERNAL. [create] is the session factory
+     * (tests inject failures through it).
+     */
+    fun open(
+        file: File, threads: Int, name: String, shaVerified: Boolean = false,
+        create: (String, OrtSession.SessionOptions) -> OrtSession = { path, o -> env.createSession(path, o) },
+    ): OrtSession {
         if (!file.isFile) throw ComicException(ComicException.NOT_READY, "model missing", mapOf("missing" to listOf(name)))
         val opts = options(threads)
         try {
-            return env.createSession(file.absolutePath, opts)
+            return create(file.absolutePath, opts)
         } catch (e: OrtException) {
-            throw ComicException(ComicException.MODEL_INVALID, "model invalid", mapOf("model" to name), e)
+            throw loadFailure(e, name, shaVerified)
+        } catch (e: OutOfMemoryError) {
+            throw loadFailure(e, name, shaVerified)
         } finally {
             opts.close()
         }
+    }
+
+    /**
+     * Maps a `createSession` failure. Running out of memory (OutOfMemoryError, `std::bad_alloc`, ORT allocation
+     * errors) is OOM: the files are fine and must not be downloaded again. A file ORT cannot parse as a model is
+     * MODEL_INVALID unless its SHA-256 was already confirmed, in which case it is INTERNAL like every other failure.
+     */
+    fun loadFailure(e: Throwable, name: String, shaVerified: Boolean): ComicException {
+        val details = mapOf("model" to name)
+        if (ComicException.isMemoryFailure(e)) return ComicException(ComicException.OOM, "out of memory", details, e)
+        val code = (e as? OrtException)?.code
+        val badFile = code in BAD_FILE_CODES || BAD_FILE_TEXT.containsMatchIn(e.message.orEmpty())
+        return if (badFile && !shaVerified) ComicException(ComicException.MODEL_INVALID, "model invalid", details, e)
+        else ComicException(ComicException.INTERNAL, "model load failed", details, e)
+    }
+
+    private val BAD_FILE_CODES = setOf(
+        OrtException.OrtErrorCode.ORT_INVALID_PROTOBUF, OrtException.OrtErrorCode.ORT_NO_MODEL,
+        OrtException.OrtErrorCode.ORT_INVALID_GRAPH, OrtException.OrtErrorCode.ORT_NO_SUCHFILE,
+    )
+    private val BAD_FILE_TEXT = Regex("protobuf parsing failed|invalid protobuf|no graph was found", RegexOption.IGNORE_CASE)
+
+    /** A failed `session.run`: cancellation when [cancel] was set, OOM for an allocation failure, else [e] itself. */
+    fun runFailure(e: OrtException, cancel: Cancel): Exception = when {
+        cancel.cancelled -> CancellationException("terminated")
+        ComicException.isMemoryFailure(e) -> ComicException(ComicException.OOM, "out of memory", cause = e)
+        else -> e
     }
 
     /**
@@ -58,7 +94,7 @@ internal object Ort {
                 try {
                     session.run(inputs, ro).use(read)
                 } catch (e: OrtException) {
-                    if (cancel.cancelled) throw CancellationException("terminated") else throw e
+                    throw runFailure(e, cancel)
                 }
             }
         } finally {

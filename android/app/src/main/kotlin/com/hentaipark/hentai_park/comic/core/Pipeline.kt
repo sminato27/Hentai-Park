@@ -23,6 +23,18 @@ data class AnalyzeOptions(
     val freeMinConf: Float = 0.80f,
     /** Balloon/caption readings under this confidence are kept but marked [ReadState.LOW_CONF]. */
     val lowConfMin: Float = 0.50f,
+    /**
+     * Cost cap: at most this many crops go to the OCR per page (the decoder has no KV cache, so each crop costs up to
+     * maxTokens² decoder positions). Targets are ranked text-in-balloon, lone balloon, free text, then by area; the
+     * rest become [ReadState.UNREADABLE] regions, counted in stats `ocrSkippedLimit`.
+     */
+    val maxOcrCrops: Int = ComicPipeline.MAX_OCR_CROPS,
+    /**
+     * Wall-clock budget of the OCR stage, checked before each crop (a crop in progress is not interrupted; only
+     * [Cancel] does that). Once spent, the remaining targets become UNREADABLE, stats `ocrBudgetExceeded` is true and
+     * `ocrSkippedBudget` counts them.
+     */
+    val ocrBudgetMs: Long = ComicPipeline.OCR_BUDGET_MS,
 )
 
 data class AnalysisResult(val width: Int, val height: Int, val regions: List<Region>, val stats: Map<String, Any>)
@@ -64,12 +76,18 @@ class ComicPipeline(
         val t1 = System.nanoTime()
 
         val targets = recognitionTargets(boxes)
+        val ranked = ocrPriority(targets)
+        val chosen = ranked.take(opts.maxOcrCrops.coerceAtLeast(0))
+        val overLimit = ranked.drop(chosen.size)
+        val overBudget = ArrayList<TextBox>()
+        val budgetNs = opts.ocrBudgetMs.coerceAtLeast(0L).coerceAtMost(Long.MAX_VALUE / 1_000_000) * 1_000_000
         val lines = ArrayList<TextLine>()
         val rejected = HashSet<TextBox>()
         var crops = 0
-        for ((i, target) in targets.withIndex()) {
+        for ((i, target) in chosen.withIndex()) {
             cancel.check()
-            progress(STAGE_OCR, i, targets.size)
+            if (System.nanoTime() - t1 >= budgetNs) { overBudget += chosen.subList(i, chosen.size); break }
+            progress(STAGE_OCR, i, chosen.size)
             val box = target.box
             val pad = (max(box.width, box.height) * CROP_PAD).toInt().coerceAtLeast(2)
             val r = box.inflate(pad).clamp(page.width, page.height)
@@ -95,7 +113,7 @@ class ComicPipeline(
             val glyph = sqrt(r.width.toFloat() * r.height / chars).coerceIn(8f, max(8f, min(r.width, r.height).toFloat()))
             lines += TextLine(r.intersect(box) ?: r, text.take(MAX_TEXT), vertical, conf, glyph)
         }
-        progress(STAGE_OCR, targets.size, targets.size)
+        progress(STAGE_OCR, chosen.size, chosen.size)
         val t2 = System.nanoTime()
 
         val kept = boxes.filterNot { it in rejected }
@@ -104,15 +122,30 @@ class ComicPipeline(
             .map { RegionBuilder.seeded(classifier.classify(page, it.draft), it.seed) }
         val drafts = ReadingOrder.sort(RegionBuilder.mergeSameBalloon(RegionBuilder.dropNested(built), lang), lang.rtlReading) { it.box }
         val limit = opts.maxRegions.coerceIn(0, MAX_REGIONS)
-        val regions = drafts.take(limit).mapIndexed { i, d -> toRegion(i, d, opts) }
+        val read = drafts.take(limit).mapIndexed { i, d -> toRegion(i, d, opts) }
+        val unreadBoxes = ReadingOrder.sort(
+            (overLimit + overBudget).map { it to it.box.clamp(page.width, page.height) }.filter { (_, b) -> b.width >= 4 && b.height >= 4 },
+            lang.rtlReading,
+        ) { it.second }
+        val unread = unreadBoxes.take(limit - read.size).mapIndexed { i, (t, b) -> unreadable(read.size + i, t, b) }
+        val regions = read + unread
         val t3 = System.nanoTime()
         val stats = linkedMapOf<String, Any>(
             "detectMs" to (t1 - t0) / 1_000_000, "ocrMs" to (t2 - t1) / 1_000_000, "buildMs" to (t3 - t2) / 1_000_000,
             "totalMs" to (t3 - t0) / 1_000_000, "boxes" to boxes.size, "targets" to targets.size, "ocrCrops" to crops,
             "rejectedFree" to rejected.size, "regions" to regions.size,
+            "ocrSkippedLimit" to overLimit.size, "ocrSkippedBudget" to overBudget.size,
+            "ocrBudgetExceeded" to overBudget.isNotEmpty(), "unreadable" to unread.size,
         )
         return AnalysisResult(page.width, page.height, regions, stats)
     }
+
+    /** A target the OCR never read (crop or time cap): kept so the page reports it, ignored by translate and render. */
+    private fun unreadable(id: Int, t: TextBox, box: Box): Region = Region(
+        id = id, kind = if (t.kind == BoxKind.TEXT_FREE) RegionKind.FREE else RegionKind.BUBBLE, box = box,
+        bubble = if (t.kind == BoxKind.BUBBLE) box else null, lines = listOf(box), vertical = box.height > box.width,
+        angle = 0f, text = "", conf = 0f, paper = null, ink = null, read = ReadState.UNREADABLE, polygon = null,
+    )
 
     private fun toRegion(id: Int, d: Draft, opts: AnalyzeOptions): Region {
         val kind = when (d.kind) {
@@ -310,6 +343,10 @@ class ComicPipeline(
         const val MAX_REGIONS = 200
         const val MAX_TEXT = 2000
         const val CROP_PAD = 0.06f
+        /** Default [AnalyzeOptions.maxOcrCrops]. */
+        const val MAX_OCR_CROPS = 60
+        /** Default [AnalyzeOptions.ocrBudgetMs]. */
+        const val OCR_BUDGET_MS = 90_000L
         const val STAGE_DETECT = "detect"
         const val STAGE_OCR = "ocr"
 
@@ -328,6 +365,12 @@ class ComicPipeline(
             }
             return text + lone
         }
+
+        /** OCR order under the crop and time caps: text in balloons, then lone balloons, then free text; larger first. */
+        internal fun ocrPriority(targets: List<TextBox>): List<TextBox> = targets.sortedWith(
+            compareBy<TextBox>({ when (it.kind) { BoxKind.TEXT_BUBBLE -> 0; BoxKind.BUBBLE -> 1; BoxKind.TEXT_FREE -> 2 } })
+                .thenByDescending { it.box.width.toLong() * it.box.height },
+        )
     }
 }
 

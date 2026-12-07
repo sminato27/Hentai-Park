@@ -94,8 +94,13 @@ class ComicTranslateChannel(context: Context, messenger: BinaryMessenger) {
             try {
                 scope.cancel.check()
                 progress(jobId, STAGE_DECODE, 1, 1)
-                val analysis = scope.pipeline().analyze(BitmapRaster(bitmap), Lang.JA, AnalyzeOptions(), scope.cancel) { stage, done, total ->
-                    progress(jobId, stage, done, total)
+                // requireValid confirmed every SHA-256 above: a load failure now is never a corrupt download.
+                val analysis = try {
+                    scope.pipeline().analyze(BitmapRaster(bitmap), Lang.JA, AnalyzeOptions(), scope.cancel) { stage, done, total ->
+                        progress(jobId, stage, done, total)
+                    }
+                } catch (e: ComicException) {
+                    throw ComicException.afterModelsVerified(e)
                 }
                 mapOf(
                     "width" to analysis.width,

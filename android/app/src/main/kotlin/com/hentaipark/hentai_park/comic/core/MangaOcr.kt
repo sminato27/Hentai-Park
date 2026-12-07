@@ -88,7 +88,7 @@ class MangaOcr(
                 // The encoder output stays native and goes straight back in as the decoder input each step.
                 val encOut = cancel.whileRunning({ ro.setTerminate(true) }) {
                     try { enc.run(mapOf(ENC_IN to pv), ro) } catch (e: ai.onnxruntime.OrtException) {
-                        if (cancel.cancelled) throw java.util.concurrent.CancellationException("terminated") else throw e
+                        throw Ort.runFailure(e, cancel)
                     }
                 }
                 encOut.use {

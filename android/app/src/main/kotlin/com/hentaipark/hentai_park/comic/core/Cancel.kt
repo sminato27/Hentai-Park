@@ -69,5 +69,35 @@ class ComicException(val code: String, message: String, val details: Map<String,
             is IllegalArgumentException -> ComicException(BAD_ARGUMENT, t.message ?: "bad argument", cause = t)
             else -> ComicException(INTERNAL, t.javaClass.simpleName, cause = t)
         }
+
+        /**
+         * For a failure raised after every model file passed its SHA-256 check in the same call: the files are intact,
+         * so MODEL_INVALID (which makes Dart delete and re-download them) becomes INTERNAL, or OOM when memory was
+         * the cause. Other codes pass through.
+         */
+        fun afterModelsVerified(t: Throwable): ComicException {
+            val e = from(t)
+            if (e.code != MODEL_INVALID) return e
+            return if (isMemoryFailure(e)) ComicException(OOM, "out of memory", e.details, e)
+            else ComicException(INTERNAL, "model load failed", e.details, e)
+        }
+
+        /** True for an OutOfMemoryError or a native allocation failure (`std::bad_alloc`, ORT) in the cause chain. */
+        fun isMemoryFailure(e: Throwable): Boolean {
+            var t: Throwable? = e
+            var depth = 0
+            while (t != null && depth++ < 8) {
+                if (t is OutOfMemoryError) return true
+                if (MEMORY_TEXT.containsMatchIn(t.message.orEmpty())) return true
+                t = t.cause
+            }
+            return false
+        }
+
+        private val MEMORY_TEXT = Regex(
+            "bad_alloc|bad allocation|out of memory|failed to allocate|allocation fail|cannot allocate|unable to allocate|" +
+                "not enough memory|insufficient memory|ENOMEM",
+            RegexOption.IGNORE_CASE,
+        )
     }
 }
