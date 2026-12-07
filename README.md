@@ -1,109 +1,78 @@
-[简体中文](README.md) · [繁體中文](docs/i18n/zh-Hant/README.md) · [日本語](docs/i18n/ja/README.md) · [한국어](docs/i18n/ko/README.md) · [English](docs/i18n/en/README.md) · [Español](docs/i18n/es/README.md) · [Русский](docs/i18n/ru/README.md) · [العربية](docs/i18n/ar/README.md)
+[Português (Brasil)](README.md) · [简体中文](docs/i18n/zh-Hans/README.md) · [繁體中文](docs/i18n/zh-Hant/README.md) · [日本語](docs/i18n/ja/README.md) · [한국어](docs/i18n/ko/README.md) · [English](docs/i18n/en/README.md) · [Español](docs/i18n/es/README.md) · [Русский](docs/i18n/ru/README.md) · [العربية](docs/i18n/ar/README.md)
 
-<p align="center"><img src="docs/images/banner.svg" alt="HentaiPark · 18+" width="100%"></p>
+# HentaiPark
 
-<p align="center"><strong>成人内容聚合客户端。发现、阅读、观看与收藏，一站完成。</strong></p>
+Aplicativo cliente (Flutter/Dart) para Android, com versões para Windows, iOS e Web, que agrega conteúdo adulto (18+) de sites de terceiros: quadrinhos, animes, vídeos, imagens, novelas e jogos. Reúne busca entre sites, leitura, reprodução, favoritos, downloads e tradução de textos em um só lugar, e carrega cada site por meio de plugins JavaScript. Este repositório é um fork de [twobirdsfly/Hentai-Park](https://github.com/twobirdsfly/Hentai-Park) que adiciona a interface em português do Brasil.
 
-<p align="center">汇聚本子、里番、JAV、写真、视频、小说与游戏，跨站检索与内容管理贯穿阅读、观看和收藏。</p>
+> **18+** Uso restrito a adultos, dentro do que a lei local permite. O conteúdo vem de sites de terceiros; o HentaiPark não hospeda o conteúdo original.
 
-<p align="center">
-  <a href="https://github.com/twobirdsfly/Hentai-Park/releases/latest"><img src="https://img.shields.io/github/v/release/twobirdsfly/Hentai-Park?label=Download&amp;color=C96442" alt="Download"></a>
-  <img src="https://img.shields.io/badge/18%2B-Adult_content-C96442" alt="18+">
-  <img src="https://img.shields.io/badge/Android_7.0%2B-333333" alt="Android 7.0+">
-</p>
+Versão atual em `pubspec.yaml`: 0.15.6+87. Licença: AGPL-3.0 ([LICENSE](LICENSE)).
 
-<p align="center"><a href="https://github.com/twobirdsfly/Hentai-Park/releases/latest">下载</a> · <a href="#screenshots">产品演示</a> · <a href="#features">功能</a> · <a href="#faq">常见问题</a> · <a href="https://github.com/twobirdsfly/Hentai-Park/issues">反馈</a></p>
+## Estado atual
 
-> **18+** 仅限成年人在当地法律允许的范围内使用。内容来自第三方站点；HentaiPark 不托管原站内容。
+- Fork com dois remotos: `origin` (sminato27/Hentai-Park) e `upstream` (twobirdsfly/Hentai-Park).
+- O fork adiciona a tradução da interface em pt-BR (`assets/i18n/pt.json`), as permissões do iOS em português, o pacote de termos de world book e as traduções da documentação em `docs/i18n/pt/`. O restante do histórico vem do projeto original.
+- Segundo a documentação do projeto, apenas a versão Android para celular foi testada em dispositivo real. Windows e iOS não têm todas as funções do Android. A versão Web é uma demonstração, com uma instância por pessoa e sem sincronização com os outros clientes (`docs/PLATFORMS.md`).
+- O idioma `pt` tem arquivos `.lproj` do iOS (permissões em português), pacote de termos de world book e tradução do README, de `PLATFORMS.md`, `DIAGNOSTICS.md` e `SITES.md` em `docs/i18n/pt/`. `SOURCE_API.md` não foi traduzido. Não há pacotes de tradução de tags em `pt`: o repositório só distribui pacotes em chinês simplificado, como acontece com os outros idiomas (`docs/DEVELOPMENT.md`).
+- As documentações de engenharia (`AGENTS.md`, `docs/`) estão em chinês simplificado. O README original em chinês está em `docs/i18n/zh-Hans/README.md`; as demais traduções estão em `docs/i18n/`.
 
-## 下载与平台
+## Funções
 
-**[下载](https://github.com/twobirdsfly/Hentai-Park/releases/latest)**
+Descritas na documentação do projeto; a disponibilidade varia por site e por plataforma.
 
-**日常使用推荐 Android 手机版。** 目前仅 Android 手机版的功能、界面显示和交互体验经过实机测试。Windows 和 iOS 版尚未具备 Android 版的全部功能。
+- Busca entre vários sites, com filtros por tipo de mídia, e abertura direta por link ou código.
+- Leitura de quadrinhos (rolagem, páginas, página dupla), reprodução de vídeo, leitura e narração de novelas, jogos web.
+- Favoritos com grupos, progresso, histórico, inscrição em autores, canais e palavras-chave, e aviso de novos capítulos.
+- Downloads para uso offline; importação e exportação em CBZ e exportação em PDF.
+- Tradução de títulos, capítulos, descrições, tags, comentários, textos, legendas e danmaku; bloqueio de conteúdo por tags.
+- Bloqueio do app, modo anônimo, capa desfocada e backup (`.parkbak`) de favoritos, progresso, inscrições e configurações.
+- Módulo "taverna" (chat com personagens e world books) que envia dados ao serviço compatível com OpenAI escolhido pelo usuário (`docs/SITES.md`).
+- Pesquisa reversa de imagens e rankings, com a lista de serviços em `docs/SITES.md`.
 
-- **Android 7.0+** — 多数 Android 手机和平板选择 `arm64-v8a`。
-- Windows 提供 x64 和 ARM64 安装程序与便携 ZIP。
-- iOS 支持 iOS 15 及以上系统，IPA 安装前需要签名，功能差异见[平台说明](docs/PLATFORMS.md#ios)。
-- Web 演示版仅供试用，暂不建议作为日常使用的主客户端。可[自行部署](clients/web/DEPLOYMENT.md)，每个实例供一人使用，远程访问需要 HTTPS 和实例凭据。各端没有自动同步。
+## Estrutura
 
-[平台说明与安装方法](docs/PLATFORMS.md)
-
-<a id="screenshots"></a>
-
-## 产品演示
-
-https://github.com/user-attachments/assets/165f1524-9084-4437-bebb-fa9e23ebd316
-
-## 快速上手
-
-1. 在「发现」选择内容分类，浏览站点，或搜索作品、标签、链接与番号。
-2. 打开作品阅读或播放；将作品加入「收藏」，需要离线时选择下载。
-3. 从主页「继续看 → 全部」接着看，在「收藏 → 更新」查看新章节。
-
-需要登录或代理的站点，可在「我的 → 站点」与「我的 → 网络」中设置。
-
-<a id="features"></a>
-
-## 功能概览
-
-| 功能 | 使用体验 |
+| Caminho | Conteúdo |
 | --- | --- |
-| 跨站检索 | 按二次元、三次元和媒体类型筛选，多站搜索；粘贴链接或番号直达作品。 |
-| 阅读与观看 | 吃瓜图文与视频；漫画滚动、翻页与双页阅读；视频选集、倍速和续播；小说书签、标注与朗读。 |
-| 收藏与追更 | 分组整理收藏，保留阅读进度，查看新章节，订阅作者、频道与关键词。 |
-| 在线游戏 | 免下载安装包游玩网页游戏，可切换全屏与虚拟按键。 |
-| 离线与导出 | 下载漫画、视频、音声、小说、帖子与文章附件和游戏资源；导入导出 CBZ，将已完成的图集章节导出 PDF。 |
-| 榜单与反搜 | 浏览本子、里番与 JAV 榜单，用图片查找作品线索。 |
-| 作品资料 | 浏览、搜索与筛选作品资料，查看榜单原站详情，选择详情与搜索站点。 |
-| 原站互动信息 | 查看支持站点的评论、回复与图片，在支持的直播间显示弹幕。 |
-| 翻译与过滤 | 翻译标题、章节名、简介、标签、评论、正文、文本字幕和弹幕；当前语言词包优先，按标签屏蔽内容。 |
-| 隐私与备份 | 应用锁、无痕浏览、封面模糊，以及支持平台上的防截屏；备份收藏、进度、订阅与设置。 |
+| `lib/core/` | Modelos, configurações, internacionalização, bloqueio do app, diagnóstico |
+| `lib/engine/` | Carregamento e execução dos plugins, rede, cookies, isolamento, ponte nativa |
+| `lib/images/`, `lib/library/` | Imagens e cache; biblioteca, downloads, backup e migração |
+| `lib/ui/`, `lib/video/`, `lib/novel/`, `lib/game/`, `lib/tavern/`, `lib/subscriptions/` | Telas e módulos de vídeo, novela, jogo, taverna e inscrições |
+| `assets/sources/` | Plugins de sites (101 arquivos `.js`); `index.json` é o manifesto oficial |
+| `assets/runtime/park_runtime.js` | Runtime dos plugins |
+| `assets/i18n/` | Textos da interface (inclui `pt.json`) |
+| `android/`, `ios/` | Projetos nativos |
+| `clients/web/` | Cliente Web (Node.js e pnpm, com Docker) |
+| `clients/windows/` | Cliente Windows (.NET, solução `HentaiPark.Windows.sln`) |
+| `tools/` | Scripts de verificação, publicação e build |
+| `docs/` | Documentação (desenvolvimento, plataformas, sites, protocolo de plugins, design) |
+| `.github/workflows/` | Verificações e releases (Android, iOS, Windows, Web) |
 
-## 支持的站点与服务
+## Como configurar e rodar
 
-[查看完整站点清单、排行榜与图片反搜服务](docs/SITES.md)
+Somente o que está na documentação e nos workflows do repositório. Nada disso foi executado na elaboração deste README.
 
-**第三方插件**由各自的作者独立发布和维护。README 中的仓库推荐仅供参考，安装插件或更新前，请自行判断其安全性。
+- Ferramentas indicadas em `docs/DEVELOPMENT.md`: Flutter 3.47.7 (Dart 3.13.5), JDK 17 e Node.js 22.
+- Dependências e build Android:
 
-<a id="faq"></a>
+```powershell
+flutter pub get
+flutter build apk --release --split-per-abi
+```
 
-## 必要限制与常见问题
+  O build de release exige `android/key.properties` com `storeFile`, `storePassword`, `keyAlias` e `keyPassword`; sem isso ele falha e não usa assinatura de debug. Não versione esse arquivo.
+- Verificações do projeto (as mesmas do CI, em `.github/workflows/check.yml`):
 
-酒馆会把消息、角色设定、用户人格及匹配的世界书内容发送给所选的 OpenAI 兼容服务，可能产生费用。书库备份未加密，可含已保存的角色和会话。新版 Web 导出会排除模型连接、参数和密钥。旧备份可能含有这些数据，升级后旧文件中的密钥仍然存在，请妥善保管。参见[酒馆与世界书](docs/SITES.md)。
+```powershell
+./tools/check.ps1
+```
 
-不同站点提供的阅读、播放、评论、订阅和下载能力各不相同，以应用内实际显示为准。站点更新可能要求先升级应用。
+- Verificação dos textos de interface: `node tools/check_localizations.mjs`.
+- Cliente Windows, Web e iOS: ver `docs/windows/DEVELOPMENT.md`, `clients/web/DEPLOYMENT.md` e `docs/DEVELOPMENT.md`.
 
-图片反搜会将图片发送至所选服务；本机反搜历史未加密。手动登录时密码与 Cookie 可见，请留意屏幕分享。
+## Observações
 
-**站点打不开或内容不可用？**
-
-先检查网络，再按应用提示登录、完成年龄确认或站点验证。部分地区可能需要 VPN 或代理；内容与权限由原站决定。 可自动处理的生日验证只在本机已确认成年后填写固定日期 1999-12-31，不读取真实生日。
-
-**评论和弹幕可以发送吗？**
-
-评论、回复与直播弹幕仅供阅读。部分游戏资源站需要回复解锁时，会先显示回复内容，经你确认后才发送。
-
-**如何保留收藏和进度？**
-
-在「我的 → 备份」导出或恢复 .parkbak。恢复会合并数据，不包含下载文件；可选择携带 Cookie 等站点登录与确认状态，供其他设备复用，过期或绑定设备的会话可能需要重新验证。备份未加密，请妥善保管。 在线游戏存档不包含在 .parkbak 中；游戏内单独导入导出仅覆盖 localStorage，不含 IndexedDB，导出文件未加密。
-
-**如何反馈问题？**
-
-通过 Issues 提供应用版本、站点名称和复现步骤。请隐藏账号、Cookie、Token、备份文件与完整签名链接。
-
-[日志说明](docs/DIAGNOSTICS.md)
-
-## Star History
-
-<a href="https://www.star-history.com/#twobirdsfly/Hentai-Park&amp;Date">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=twobirdsfly/Hentai-Park&amp;type=Date&amp;theme=dark">
-    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=twobirdsfly/Hentai-Park&amp;type=Date">
-    <img alt="Star 数量随日期变化" src="https://api.star-history.com/svg?repos=twobirdsfly/Hentai-Park&amp;type=Date">
-  </picture>
-</a>
-
----
-
-[AGPL-3.0 · 许可证](LICENSE) · [第三方声明](docs/licenses/README.md) · [平台说明](docs/PLATFORMS.md)
+- Plugins de terceiros são mantidos por seus autores; avalie a segurança antes de instalar.
+- Backups `.parkbak` e o histórico de pesquisa reversa não são criptografados. A taverna envia mensagens e dados de personagem ao serviço escolhido e pode gerar custo.
+- Ao enviar problemas, remova contas, cookies, tokens, backups e links assinados completos (`docs/DIAGNOSTICS.md`).
+- Regras para quem altera o código: `AGENTS.md`. Plataformas: `docs/PLATFORMS.md`. Sites suportados: `docs/SITES.md`. Protocolo de plugins: `docs/SOURCE_API.md`. Notas de versão: `docs/RELEASE_NOTES.md`.
+- Avisos de terceiros: `docs/licenses/README.md`.
