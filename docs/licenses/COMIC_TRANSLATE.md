@@ -1,0 +1,133 @@
+# 漫画翻译：第三方许可与声明
+
+本文件列出漫画页翻译（仅 Android，见[开发说明](../DEVELOPMENT.md#漫画页翻译)）用到的第三方代码、模型、运行库与外部服务。项目本身仍为 [AGPL-3.0-only](../../LICENSE)。
+
+目录：[Panelglass](#panelglass代码衍生apache-20) · [下载的模型](#下载的模型) · [ONNX Runtime](#onnx-runtimemit) · [Google 翻译（第三方服务）](#google-翻译第三方服务) · [未纳入的内容](#未纳入的内容)
+
+## Panelglass（代码衍生，Apache-2.0）
+
+Parts of the Kotlin code in this app are derived from **Panelglass** (https://github.com/smnexstudio/Panelglass), Copyright 2026 smnexstudio, licensed under the **Apache License, Version 2.0**. 源码取自 Panelglass 提交 `cb915b9eb80dd1fb94a92ca731b3526a30859001`。Apache-2.0 全文见 [Apache-2.0.txt](Apache-2.0.txt)（与 Panelglass 仓库根目录的 `LICENSE` 一致，仅将换行统一为 LF）。
+
+### 衍生文件与修改说明
+
+下列文件位于 `android/app/src/main/kotlin/com/hentaipark/hentai_park/comic/core/`。每个文件的头部保留了 Panelglass 的来源、版权与 Apache-2.0 声明，并写明 “Modified by the HentaiPark authors (2026)”。这些文件均为**修改后的衍生版本**，不是 Panelglass 的原文件。
+
+| HentaiPark 文件 | 来源（Panelglass，`core/` 下） | 主要修改 |
+| --- | --- | --- |
+| `Raster.kt` | `ocr/.../raster/Raster.kt`；`model/.../Geometry.kt` 中的 `GlyphMask` | 页面改为按块读写的 `Raster` 接口；内存栅格改名 `IntRaster`；包名与名称变更；只保留本功能用到的部分 |
+| `Geometry.kt` | `model/.../Geometry.kt` 中的 `IntRect`；`model/.../TextNorm.kt` 的字符判断 | 改名 `Box`；去掉序列化；加入 HentaiPark 的区域契约（`Region`、`RegionKind`、`ReadState`、`CropRecognizer`、`TextPainter`） |
+| `Ort.kt` | `ocr/.../OrtCpu.kt` | 会话选项（关闭 CPU arena 与内存模式、线程数 min(4, 核数)）；通过 `RunOptions.setTerminate` 支持取消 |
+| `Detector.kt` | `ocr/.../ComicTextDetector.kt`；`ocr/.../TextDetector.kt` | 去掉 `android.*`、ML Kit 兜底、第二检测器、Hilt 与协程；模型从已下载文件打开；640×640 输入直接从分块栅格按面积平均得到；可取消 |
+| `MangaOcr.kt` | `ocr/.../MangaOcrRecognizer.kt` | 去掉 `android.*`、协程与 Hilt；预处理改为对 Pillow `convert("L")` 与双线性缩放的逐位移植（与 Hugging Face 处理器一致）；会话按需从文件打开；可取消 |
+| `RegionClusterer.kt` | `ocr/.../RegionClusterer.kt` | 改用核心自己的行与草稿类型；仅日文；保留识别置信度与字号 |
+| `ReadingOrder.kt` | `ocr/.../RegionClusterer.kt` 中的 `ReadingOrder` | 泛型化；未移植 `PanelCutter`，只按行排序 |
+| `RegionBuilder.kt` | `ocr/.../RegionBuilder.kt`；`ocr/.../RegionClassifier.kt`；`pipeline/.../DetectionStage.kt` 中的 `dropNested`、`mergeSameBalloon` | 核心草稿类型；按块读取栅格；去掉整页 ML Kit 文本行 |
+| `Eraser.kt` | `render/.../TextEraser.kt` | 参数改为 `EraseTarget`；作用于 `IntRaster`；加权中位数不分配对象；气泡内空洞只在文字框附近填充 |
+| `Fit.kt` | `render/.../BalloonFit.kt`；`render/.../TextFit.kt`；`render/.../RegionRenderer.kt` 中的 `longestRun`、`panelInk` | `TextFit` 通过 `TextPainter` 接口测量，不再用 `StaticLayout`；只保留 `BalloonFit.shape` |
+| `Pipeline.kt` | `ocr/.../ComicTextDetector.kt` 的检测流程；`pipeline/.../DetectionStage.kt`；`render/.../RegionRenderer.kt` 的逐区域布局 | 同步、可取消、作用于分块栅格的单一流水线；区域序列化后经 Flutter 通道传递；整页原地擦除与排字（先全部擦除，再布局，再绘制）；无 ML Kit、分格切割、拟声词排字与 LaMa |
+
+`Raster.kt` 的 `Resample` 与 `MangaOcr.kt` 的预处理是对 Pillow 的 `convert("L")` 与双线性缩放（`precompute_coeffs`、`normalize_coeffs_8bpc`）的逐位复现，以便与 manga-ocr 的训练预处理一致。应用不包含 Pillow 的库或源码文件；Pillow 使用 HPND 许可。这一复现是否需要附带 Pillow 的 HPND 声明，尚未经维护者判断。
+
+### 不是 Panelglass 衍生的文件
+
+`comic/core/` 下的 `Cancel.kt`、`ComicEngine.kt`、`Compose.kt`、`ModelPaths.kt`、`RegionCodec.kt`，`comic/android/` 下的全部文件，以及 `lib/comic_translate/` 与相关界面，是 HentaiPark 自己编写的，随项目以 AGPL-3.0-only 发布。HentaiPark 没有移植 Panelglass 的 ML Kit、LaMa、PanelCutter、MissedTextDetector、本地 LLM、Studio、Hilt 与 Compose 代码，也没有包含 Panelglass 的字体、PP-OCR 模型或二进制资源。
+
+### Panelglass NOTICE（节选）
+
+Apache-2.0 第 4(d) 条要求保留 NOTICE 中的归属声明。以下为 Panelglass 仓库 `NOTICE` 在上述提交的节选（原文，英文）。与本应用无关的条目（PP-OCR 检测器、字体、Studio 字体、文档示例漫画、归档库、屏蔽列表）未随本应用分发，因此未收录；完整内容见 Panelglass 仓库的 `NOTICE`。
+
+```text
+Panelglass
+Copyright 2026 smnexstudio
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+That licence covers the Panelglass source code and documentation. The
+third-party files below are included in this repository under their own terms
+and are NOT covered by it.
+
+-------------------------------------------------------------------------------
+Comic text and bubble detector
+  core/ocr/src/main/assets/detector-v4-s_int8.onnx
+  ogkalu/comic-text-and-bubble-detector (RT-DETR-v2), https://huggingface.co/ogkalu
+  Licensed under the Apache License, Version 2.0.
+
+-------------------------------------------------------------------------------
+Models downloaded at runtime (not included in this repository) keep their own
+licences: manga-ocr (Apache-2.0), LaMa (Carve/LaMa-ONNX, Apache-2.0),
+Qwen2.5-1.5B-Instruct (Apache-2.0) and
+Gemma 4 E2B (Gemma Terms of Use). Libraries are listed in
+gradle/libs.versions.toml and keep their own licences.
+```
+
+HentaiPark 只使用其中的检测器与 manga-ocr；LaMa、Qwen 与 Gemma 不使用，也不下载。Panelglass 的 `LICENSES.md` 把 manga-ocr 记为 “by Maciej Budyś (ONNX export by l0wgear): Apache License 2.0”。
+
+## 下载的模型
+
+模型不在仓库和安装包内。用户在“漫画翻译”设置或阅读器面板中确认后才从 Hugging Face 下载，保存到 `noBackupFilesDir/comic/models`。每个 URL 固定到 40 位提交，下载与载入前都校验大小和 SHA-256。下列值与 [`lib/comic_translate/model_catalog.dart`](../../lib/comic_translate/model_catalog.dart) 及 `comic/core/ModelPaths.kt` 一致；它们同时与 Hugging Face 的 LFS 元数据、实际下载后的 `Get-FileHash` 结果及 Panelglass 的记录相符。
+
+| 作用 | 仓库与提交 | 文件（应用内保存名） | 字节数 | SHA-256 |
+| --- | --- | --- | --- | --- |
+| 气泡与文字检测 | `ogkalu/comic-text-and-bubble-detector`，`16e8a622f91fabc6b5b65c96d32d1183f8843546` | `detector-v4-s_int8.onnx`（同名） | 11120765 | `5fe9e4f576e49d4e7e8b0e029d6d3cdc252abd4694113e1cae120e62c931ea79` |
+| 日文 OCR 编码器 | `l0wgear/manga-ocr-2025-onnx`，`e8b27bbd3f424fe3877e0bda704d6a920e4f0a33` | `encoder_model.onnx`（`manga-ocr-encoder.onnx`） | 22356885 | `f87668ae0f62d6f032dac6b213e8c0fea84cd15895ac8cab624cc9a2f49d4a27` |
+| 日文 OCR 解码器 | 同上 | `decoder_model.onnx`（`manga-ocr-decoder.onnx`） | 118053454 | `6b1fb216d542c4b2a4fa5b9d7ae3522081eb85fb959d2cecd28055af956a8a5e` |
+| 日文 OCR 词表 | 同上 | `vocab.txt`（`manga-ocr-vocab.txt`） | 24072 | `344fbb6b8bf18c57839e924e2c9365434697e0227fac00b88bb4899b78aa594d` |
+
+下载地址形如 `https://huggingface.co/<仓库>/resolve/<提交>/<文件>`；重定向只允许 `huggingface.co`、`*.huggingface.co` 与 `*.hf.co`，仅 HTTPS，不带凭据，最多 5 跳。四个文件合计约 152 MB（151,555,176 字节）。
+
+### 气泡与文字检测器（Apache-2.0）
+
+- 来源：`ogkalu/comic-text-and-bubble-detector`。模型卡声明 `license: apache-2.0`，描述为在约 1.1 万张漫画、条漫、国漫与西方漫画图像上微调的 RT-DETR-v2 r50vd，类别为 0（气泡）、1（气泡内文字）、2（自由文字）。
+- 使用的 `detector-v4-s_int8.onnx` 是同一仓库中发布的 INT8 文件，与 `detector.onnx`、`detector_int8.onnx` 并列。模型卡没有说明量化方式；这是该仓库提供的文件，HentaiPark 没有自行转换。Panelglass 打包的同名文件与此文件的 SHA-256 相同。
+
+### manga-ocr（原项目 Apache-2.0；ONNX 导出仓库未声明许可）
+
+- 原项目：`kha-white/manga-ocr-base`（Maciej Budyś），模型卡声明 `apache-2.0`，训练数据为 **Manga109-s** 与合成数据。`jzhang533/manga-ocr-base-2025`（提交 `1e64d5beb41ee6bee72c200838ddb93ad541482a`）在其基础上继续训练，模型卡声明 `apache-2.0`。
+- 实际下载的文件来自 `l0wgear/manga-ocr-2025-onnx`，据其模型卡由 Hugging Face Optimum 从 `jzhang533/manga-ocr-base-2025` 转换。**该仓库的模型卡没有声明许可**（卡片元数据只有 `language`、`tags` 与 `datasets: manga109s`）。HentaiPark 与 Panelglass 一样把它视为上游 Apache-2.0 模型的导出，但这是依据上游许可与转换关系作出的判断，不是该仓库作者的明示授权。
+- Manga109-s 是训练数据的来源之一。Manga109 数据集有自己的使用条款；本应用不包含也不分发该数据集，只在运行时使用已训练好的模型。是否适合商业使用，使用者需自行核对 Manga109 的条款。
+
+## ONNX Runtime（MIT）
+
+- 库：`com.microsoft.onnxruntime:onnxruntime-android:1.22.0`（`android/app/build.gradle.kts`），Microsoft。该版本的 Maven POM 声明 “MIT License”（https://opensource.org/licenses/MIT）。
+- 用途：在设备上运行检测器与 OCR 模型。`libonnxruntime.so` 与 `libonnxruntime4j_jni.so` 随各 ABI 的 APK 分发。
+
+```text
+MIT License
+
+Copyright (c) Microsoft Corporation
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+- 上面的版权行写作 `Copyright (c) Microsoft Corporation`，依据是 POM 中的发布组织为 Microsoft。撰写本文时无法访问上游仓库核对其 `LICENSE` 原文，发版前应对照核实。
+- ONNX Runtime 的 Java 包 `onnxruntime-1.22.0.jar` 内附 `ThirdPartyNotices.txt`（约 330 KB，ONNX Runtime 通用的第三方声明，其中含 MKL 等本应用 Android 版本未必使用的组件）。该文件没有被复制到本仓库，也未在已构建的 APK 中发现。是否需要随应用提供其中适用于 Android 构建的部分，需由维护者判断。
+
+## Google 翻译（第三方服务）
+
+漫画翻译的文字翻译复用应用已有的 Google 翻译网页接口（`https://translate.googleapis.com/translate_a/single`，`client=gtx`）。
+
+- **发送到 Google 的只有 OCR 识别出的文字**，作为 GET 请求的查询参数；页面图像、原始文件名、站点与作品信息不发送。
+- 因此使用该功能时，识别出的对白会离开设备，Google 可能记录这些请求。这是一个非官方的网页端点，不是带合同与配额的 Cloud Translation API；可用性、配额与条款由 Google 决定，可能随时变化或限流（HTTP 429）。
+- 文字识别、擦除与排字都在设备上完成。
+
+## 未纳入的内容
+
+- 没有字体文件：译文使用系统的 `Typeface.SANS_SERIF`。
+- 没有 ML Kit、LaMa、PP-OCR 或任何本地大语言模型。
+- 没有随安装包分发的模型文件；模型只在用户同意后下载。
+- Panelglass 文档示例所用的 Pepper&Carrot 漫画（CC BY 4.0）不属于本应用；它只在开发验证中使用，样张保存在被 Git 忽略的 `test/` 下，不进入仓库或发布附件。

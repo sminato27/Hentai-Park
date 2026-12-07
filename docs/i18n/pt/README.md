@@ -58,6 +58,7 @@ Quando precisar, configure o login em Mais → Sites e o proxy em Mais → Rede.
 | Informações da obra | Navegue, busque e filtre informações das obras, abra os detalhes do ranking no site original e escolha os sites de detalhes e de busca. |
 | Comentários e chat ao vivo | Leia comentários, respostas e imagens de sites compatíveis e mostre o chat ao vivo em transmissões compatíveis. |
 | Tradução e filtros | Traduza títulos, nomes de capítulos, descrições, tags, comentários, textos, legendas em texto e chat ao vivo; os dicionários do idioma atual têm prioridade. Oculte conteúdo por tag. |
+| Tradução de páginas de HQ | No Android, reconhece no aparelho o texto de HQs em japonês e desenha a tradução na página; só o texto reconhecido vai ao Google Translate, e os modelos (cerca de 152 MB) são baixados sob demanda. |
 | Privacidade e backup | Bloqueio do app, navegação anônima, capas desfocadas e bloqueio de capturas de tela nas plataformas compatíveis; faça backup de favoritos, progresso, inscrições e configurações. |
 
 ## Sites e serviços compatíveis

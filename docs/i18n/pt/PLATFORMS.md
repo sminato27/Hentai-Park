@@ -6,6 +6,8 @@
 
 Android 7.0+. Escolha o APK para o seu dispositivo. A maioria dos celulares e tablets Android usa `arm64-v8a`.
 
+A tradução de páginas de HQ é um recurso opcional que só existe no Android: ela reconhece no aparelho o texto de HQs em japonês e desenha a tradução na página. Por enquanto, só aceita texto original em japonês. O texto reconhecido é enviado ao Google Translate; a imagem não é enviada. Os modelos de reconhecimento (cerca de 152 MB) só são baixados depois que você confirma e não entram no backup. Windows, iOS e Web não têm esse recurso.
+
 ## Windows
 
 No Windows, escolha o instalador ou o ZIP portátil x64 ou ARM64 que corresponda ao seu dispositivo. Os ZIPs portáteis podem ser extraídos e executados diretamente. Os arquivos marcados com `unsigned` não são assinados. Os backups do Windows incluem anotações de leitura, recursos da Taverna e conversas. As sessões dos sites são opcionais. Guarde o arquivo original e confira os trechos e as conversas restaurados.

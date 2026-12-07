@@ -15,6 +15,7 @@ Versão atual em `pubspec.yaml`: 0.15.6+87. Licença: AGPL-3.0 ([LICENSE](LICENS
 - Segundo a documentação do projeto, apenas a versão Android para celular foi testada em dispositivo real. Windows e iOS não têm todas as funções do Android. A versão Web é uma demonstração, com uma instância por pessoa e sem sincronização com os outros clientes (`docs/PLATFORMS.md`).
 - O idioma `pt` tem arquivos `.lproj` do iOS (permissões em português), pacote de termos de world book e tradução do README, de `PLATFORMS.md`, `DIAGNOSTICS.md` e `SITES.md` em `docs/i18n/pt/`. `SOURCE_API.md` não foi traduzido. Não há pacotes de tradução de tags em `pt`: o repositório só distribui pacotes em chinês simplificado, como acontece com os outros idiomas (`docs/DEVELOPMENT.md`).
 - As documentações de engenharia (`AGENTS.md`, `docs/`) estão em chinês simplificado. O README original em chinês está em `docs/i18n/zh-Hans/README.md`; as demais traduções estão em `docs/i18n/`.
+- A tradução de páginas de HQ ainda não foi testada em dispositivo real pelo autor do fork: foi verificada só em testes na JVM, testes de Dart e builds de release. Não há suporte a chinês nem coreano (só japonês), nem a tiras longas de webtoon (proporção altura/largura acima de 2,2), nem a tradução de capítulo inteiro; o texto de efeitos sonoros fica sem tradução. Detalhes em `docs/DEVELOPMENT.md`.
 
 ## Funções
 
@@ -25,6 +26,7 @@ Descritas na documentação do projeto; a disponibilidade varia por site e por p
 - Favoritos com grupos, progresso, histórico, inscrição em autores, canais e palavras-chave, e aviso de novos capítulos.
 - Downloads para uso offline; importação e exportação em CBZ e exportação em PDF.
 - Tradução de títulos, capítulos, descrições, tags, comentários, textos, legendas e danmaku; bloqueio de conteúdo por tags.
+- Tradução de páginas de HQ (só no Android, opcional): reconhece no aparelho os balões e o texto em japonês, traduz e desenha o resultado na página. Só o texto reconhecido vai ao Google Translate; a imagem não é enviada. Os modelos (cerca de 152 MB) são baixados sob demanda e ficam fora do backup (`docs/DEVELOPMENT.md`, `docs/licenses/COMIC_TRANSLATE.md`).
 - Bloqueio do app, modo anônimo, capa desfocada e backup (`.parkbak`) de favoritos, progresso, inscrições e configurações.
 - Módulo "taverna" (chat com personagens e world books) que envia dados ao serviço compatível com OpenAI escolhido pelo usuário (`docs/SITES.md`).
 - Pesquisa reversa de imagens e rankings, com a lista de serviços em `docs/SITES.md`.
@@ -37,10 +39,12 @@ Descritas na documentação do projeto; a disponibilidade varia por site e por p
 | `lib/engine/` | Carregamento e execução dos plugins, rede, cookies, isolamento, ponte nativa |
 | `lib/images/`, `lib/library/` | Imagens e cache; biblioteca, downloads, backup e migração |
 | `lib/ui/`, `lib/video/`, `lib/novel/`, `lib/game/`, `lib/tavern/`, `lib/subscriptions/` | Telas e módulos de vídeo, novela, jogo, taverna e inscrições |
+| `lib/comic_translate/` | Tradução de páginas de HQ (Dart): ponte nativa, modelos e download, motor de tradução, cache, fila e sessão |
 | `assets/sources/` | Plugins de sites (101 arquivos `.js`); `index.json` é o manifesto oficial |
 | `assets/runtime/park_runtime.js` | Runtime dos plugins |
 | `assets/i18n/` | Textos da interface (inclui `pt.json`) |
 | `android/`, `ios/` | Projetos nativos |
+| `android/app/src/main/kotlin/com/hentaipark/hentai_park/comic/` | Tradução de páginas de HQ (Kotlin): detecção, OCR com ONNX Runtime, apagar e desenhar o texto, canal `hentai_park/comic` |
 | `clients/web/` | Cliente Web (Node.js e pnpm, com Docker) |
 | `clients/windows/` | Cliente Windows (.NET, solução `HentaiPark.Windows.sln`) |
 | `tools/` | Scripts de verificação, publicação e build |

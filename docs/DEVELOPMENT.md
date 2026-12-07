@@ -1,6 +1,6 @@
 # 开发说明
 
-[环境与构建](#环境与构建) · [项目结构](#项目结构) · [运行与资源生命周期](#运行与资源生命周期) · [检查与验证](#检查与验证) · [发布](#发布) · [术语](#术语) · [数据语义](#数据语义)
+[环境与构建](#环境与构建) · [项目结构](#项目结构) · [运行与资源生命周期](#运行与资源生命周期) · [漫画页翻译](#漫画页翻译) · [检查与验证](#检查与验证) · [发布](#发布) · [术语](#术语) · [数据语义](#数据语义)
 
 本文件维护工程结构、构建、运行机制和数据契约，不定义视觉与页面设计。代理执行约束见 [AGENTS.md](../AGENTS.md)，公共设计与平台规范入口见 [DESIGN.md](DESIGN.md)，安卓细则见 [Android](design/ANDROID.md)，站点插件协议见 [SOURCE_API.md](SOURCE_API.md)。
 
@@ -68,10 +68,12 @@ iOS 下载通过有限的 `beginBackgroundTask` 延长收尾时间，到期通�
 | `lib/core/` | 模型、设置、国际化（`localization.dart`、`plugin_copy.dart`）、应用锁、诊断 |
 | `lib/engine/` | 插件加载与运行时（`source_manager.dart` 及 `source_manager/` 下的各部分）、JS 引擎、网络、Cookie、隔离与原生桥 |
 | `lib/images/` | 图片解码、解密与缓存 |
+| `lib/comic_translate/` | 漫画页翻译的 Dart 层：原生桥、模型目录与下载、翻译引擎、缓存、队列与会话（界面在 `lib/ui/reader/reader_translate*.dart`、`lib/ui/settings/comic_translate_settings_page.dart`），见[漫画页翻译](#漫画页翻译) |
 | `lib/library/` | 书库、下载、备份、迁移、`playback_resolver.dart`（“继续”打开什么） |
 | `lib/ui/kit/` | Flutter 设计令牌与组件；安卓用法见 [安卓设计准则](design/ANDROID.md) |
 | `lib/ui/` | 各页面：`home`、`library`、`history`、`settings`、`detail`、`reader`、`novel`、`video`、`search`… |
 | `assets/sources/` | 站点插件，唯一的站点实现；`index.json` 是官方清单 |
+| `android/app/src/main/kotlin/com/hentaipark/hentai_park/comic/` | 漫画页翻译的 Kotlin 层：`core/` 是不依赖 `android.*` 的检测、OCR、擦除与排字核心，`android/` 是 Flutter 通道、位图与模型文件适配 |
 | `assets/runtime/park_runtime.js` | 插件运行时（应用与 Node 共用） |
 | `assets/i18n/` | 九种语言的界面文案，键为简体中文原文 |
 | `tools/` | 检查、发布与构建脚本 |
@@ -136,7 +138,7 @@ iOS 下载通过有限的 `beginBackgroundTask` 延长收尾时间，到期通�
 
 - 源站页码跳转使用原始分页语义；游标链按顺序推进，只保留目标页用于展示。卡片高度按内容修订和布局约束缓存，滚动时不重复测量整份列表。
 - 自动内容翻译失败保留原文且不弹全局错误；主动翻译的限流提示明确标记翻译服务，避免与站点加载故障混淆。
-- 内容翻译仅接入远端自然语言字段，按可见区域请求；站内与聚合搜索的内容翻译和多语言关键词搜索分别控制。标签先加载并查找本站当前目标语言词包，命中后页面与单词翻译弹层均不请求机器翻译；其他语言词包不能替代目标语言。身份名称只使用已确认词包译名，编号、日期、版本、链接、文件名、账号、用户输入与反搜原始字段不自动翻译。字幕先解析时间轴，只翻译句子；弹幕只翻译正文，作者和已分配的轨道宽度保持原值。图片 OCR、画面内嵌字幕及网页或游戏内部内容不属于页面文本翻译。
+- 内容翻译仅接入远端自然语言字段，按可见区域请求；站内与聚合搜索的内容翻译和多语言关键词搜索分别控制。标签先加载并查找本站当前目标语言词包，命中后页面与单词翻译弹层均不请求机器翻译；其他语言词包不能替代目标语言。身份名称只使用已确认词包译名，编号、日期、版本、链接、文件名、账号、用户输入与反搜原始字段不自动翻译。字幕先解析时间轴，只翻译句子；弹幕只翻译正文，作者和已分配的轨道宽度保持原值。页面文本翻译不处理图片中的文字、画面内嵌字幕及网页或游戏内部内容；Android 上漫画页图片里的文字另由[漫画页翻译](#漫画页翻译)处理，它只共用 `Translator` 的 Google 请求，不经过内容翻译队列、也不受自动内容翻译开关控制。
 
 - 推荐首屏另存稳定入口快照，重开应用先展示上次内容，再刷新并重新建立分页会话；账号、插件和站点配置变化及移除站点时清除对应快照，仍受作品缓存容量限制与清理入口管理。备份读取和运行时重启不撤销正在下载的图片会话。
 
@@ -159,6 +161,103 @@ iOS 下载通过有限的 `beginBackgroundTask` 延长收尾时间，到期通�
 - 运行日志使用白名单净化后的 JSONL，内存最多 2000 条，按 250 ms 或 512 条批量异步落盘。普通模式每次启动覆盖，最多 2 × 1 MiB；长效模式跨启动追加，最多 20 × 5 MiB，达到 100 MiB 后才淘汰最老块。关闭长效模式立即移除历史运行日志，随后覆盖保留本次最近记录。以下崩溃历史独立保留，不受运行日志开关控制。
 
 - Flutter/Dart 未捕获错误在退出前同步写入 `logs/crash.log`（JSON 行，256 KB 轮换）；目录初始化前的异常暂存并在路径可用后补写。启动时将现有日志及轮换文件通过白名单重写，读取时再次校验。Android 在 Application 启动时接入 Java/Kotlin 未捕获异常，保留系统原处理器，仅将结构化事件写入应用私有目录的 `logs/native_crash.log`；Android 11 起收集系统历史退出原因和退出状态，不读取退出描述、ANR 文本或 tombstone。Android 历史日志同样在启动与读取时净化。强杀、断电等退出不能保证产生诊断记录。
+
+## 漫画页翻译
+
+仅 Android。阅读器可把一页日文漫画在设备上翻译成所选语言：检测气泡与文字、日文 OCR、翻译、擦除原文并排入译文，结果缓存为 JPEG。功能默认关闭，用户主动打开阅读器的翻译面板或在设置中启用后才初始化；关闭或不可用时不创建会话、不调用原生通道、不扫描缓存。Windows、iOS 和 Web 没有这项功能。第三方声明见 [COMIC_TRANSLATE.md](licenses/COMIC_TRANSLATE.md)。
+
+### 流程
+
+1. `ComicTranslateSession`（`lib/comic_translate/session.dart`）在用户第一次使用翻译入口（工具栏按钮、页面菜单）时才创建；若 `comicTranslateAuto` 为真且模型已就绪，则打开阅读器时创建。它对当前页及其后最多 2 页自动排队，也可对单页手动翻译。
+2. 队列（`translate_queue.dart`）按到当前可见页的距离排序，向前的页优先，最多 2 页同时进行；原生阶段在服务内串行（并发 1），网络请求不占该额度。离开阅读器取消排队并释放原生会话。
+3. 页面字节取自 `ParkImage.pristineBytes()`，即解扰之后、裁剪之前的原图；以此字节的 SHA-256 参与缓存键。字节写入 `AppPaths.cache/comic_translate/work/` 供原生读取。
+4. `analyze`：Kotlin 一次解码（最长 20 MP），检测气泡与文字，对日文用 manga-ocr 识别，返回区域列表。结果以 JSON 写入缓存；换目标语言或引擎时复用，不重复 OCR。
+5. 翻译：只把可读且非拟声词的区域文本交给 `PageTranslator`。内置引擎 `GooglePageTranslator` 复用 `Translator` 的 Google 请求，每页一次请求（`[n]` 编号行，超过 1500 字符分批），回包编号对不上时退回逐气泡请求；HTTP 429 等待 30 秒。
+6. `render`：Kotlin 擦除原文并用系统 `Typeface.SANS_SERIF` 排入译文，输出 JPEG（质量 92）。Dart 原子改名到缓存，并把路径作为 `ParkImage.translatedPath` 交给阅读器显示。译图读取或解码失败时只删除该译图，回退显示原图，不使原图缓存失效。保存与分享译图时使用译后的 JPEG。
+
+拟声词（SFX）保持原样，不擦除也不翻译。
+
+### 原生通道
+
+通道名 `hentai_park/comic`，仅在主引擎的 `MainActivity.configureFlutterEngine` 中注册处理器：注册时不加载 ONNX Runtime、不调用 `System.loadLibrary`，第一次 `analyze` 或 `render` 才加载。订阅后台任务使用的无界面引擎没有该通道，Dart 把 `MissingPluginException` 视为不可用（`PlatformCapabilities.comicTranslation` 变为 false）。
+
+| 方法 | 作用 |
+| --- | --- |
+| `init` | 返回流水线版本、模型目录、ABI、SDK、内存等级、是否低内存设备和模型就绪状态；只做目录与文件检查 |
+| `analyze` | 输入图片路径与源语言 `ja`，返回尺寸与区域列表 |
+| `render` | 输入图片路径、输出路径、目标语言、是否从右到左（仅阿拉伯语）和带译文的区域，输出 JPEG |
+| `cancel` | 取消指定 `jobId`，并终止正在运行的模型调用 |
+| `release` | 取消并排队关闭 ONNX 会话 |
+
+原生到 Dart 只有 `progress` 事件（`decode`、`detect`、`ocr`、`render`），错误经 `PlatformException.code` 返回：`BAD_ARGUMENT`、`NOT_READY`、`TOO_LARGE`、`DECODE_FAILED`、`UNSUPPORTED`、`OOM`、`CANCELLED`、`MODEL_INVALID`、`OCR_FAILED`、`INTERNAL`。图片与输出路径必须在 `cacheDir`、`filesDir` 或 `noBackupFilesDir` 之内（按规范路径校验）；区域列表同样视为不可信输入，缓存中读回的区域也经过校验。
+
+一个名为 `park-comic` 的工作线程串行执行所有任务并独占 ONNX 会话。会话只在该线程上关闭，绝不在运行中或主线程关闭：`onTrimMemory`（`TRIM_MEMORY_RUNNING_LOW` 及更严重，含应用进入后台）、`release` 与 `cleanUpFlutterEngine` 只发出取消信号并把关闭排到队尾。因此应用进入后台会取消正在翻译的页面，Dart 收到 `CANCELLED`。`OrtEnvironment` 是进程内单例，从不关闭。
+
+### 模型
+
+- 位置：`noBackupFilesDir/comic/models`。因不在 Auto Backup 范围，且四个文件合计约 152 MB，超过 25 MB 的备份额度，所以模型不进入系统备份，也不进入 `.parkbak`。
+- 来源、提交、大小与 SHA-256 固定在 `lib/comic_translate/model_catalog.dart`，Kotlin 侧在 `comic/core/ModelPaths.kt` 保存同一份；两处与 [COMIC_TRANSLATE.md](licenses/COMIC_TRANSLATE.md#下载的模型) 必须一致，改动时同时更新。
+- 下载由 Dart 的 `ComicModelDownloader` 完成：`.part` 文件、`Range` 续传、边下边算 SHA-256、校验后原子改名。主机限 `huggingface.co`、`*.huggingface.co`、`*.hf.co`，仅 HTTPS、无凭据、最多 5 次重定向；遵循 `downloadWifiOnly` 与代理设置，并复用 `BackgroundDownloads` 的前台服务。没有改动 `lib/game/downloads.dart`。
+- Kotlin 在第一次 `analyze` 时（每个进程每个文件一次）校验大小与完整 SHA-256，之后按路径、大小和修改时间记忆结果；校验失败返回 `MODEL_INVALID`，Dart 把模型标为需重新下载，不自动删除文件。
+- 删除模型在阅读器翻译面板、设置的“漫画翻译”页或“存储”页。
+
+### 缓存
+
+- 位置：`AppPaths.cache/comic_translate/`，其中 `analysis/<ab>/<key>.json` 保存区域，`render/<ab>/<key>.jpg` 与同名 `.json` 保存译图与译文，`work/` 保存临时输入。
+- 键：分析键由页面字节哈希、源语言和流水线版本组成，不含目标语言与引擎；译图键再加入目标语言、引擎指纹（`google:1`）和样式版本。
+- 容量上限 400 MB，按访问时间 LRU 淘汰，当前会话正在显示的译图被固定。索引在第一次使用时才建立。
+- 无痕模式（`AppSettings.incognito`）：分析与译图只写入 `comic_translate/tmp-<会话>/`，会话结束时删除；上次残留的 `tmp-*` 与 `work/` 只在本进程第一次使用该功能时清理，不在启动阶段、也不在订阅后台任务里清理。
+- 设置的“存储”页显示并可清除缓存与模型。
+
+### 设置与备份
+
+- 新增两个设置键，归入 `reader` 领域：`comicTranslateTarget`（默认空，表示跟随界面语言；否则必须是 `PublicContract.translationLanguages` 中的值）和 `comicTranslateAuto`（默认 `false`）。它们不在本机专用清单里，随 `.parkbak` 导出；校验在 `lib/core/settings_validation.dart`。Windows 的 `DomainKeys` 未改动；Windows 与 Web 读取含这两个键的备份时是否会忽略未知键，没有在本次验证。
+- 模型文件与翻译缓存不进入备份，换设备后需要重新下载模型。
+
+### 限制
+
+- 仅日文原文（`ja`）；目标语言是应用支持的九种语言之一，或跟随界面语言。仅 Android。
+- 单页最多 20 MP（`TOO_LARGE`）；高宽比大于 2.2 的长图（条漫）、带 EXIF 旋转的图片和动图返回 `UNSUPPORTED`，不分块。
+- 单页最多 200 个区域，每段文本最多 2000 字符。OCR 在通道层最多生成 96 个标记（核心默认 48，用于避免长气泡被截断）。
+- 阅读顺序只按行从右到左，没有分格切割，格子不规则的漫画可能顺序出错，只影响翻译上下文，不影响排字位置。
+- 译图固定输出 JPEG；带透明通道的 PNG 会失去透明，且没有铺白底。
+- 排字使用系统无衬线字体，没有内置字体。
+- 性能数据只来自 x86 桌面的 JVM（i9-14900HX，ONNX Runtime 4 线程）：检测约 0.5 秒、七个文字块的 OCR 约 4 秒，不能代表手机。
+
+### 隐私与诊断
+
+- 只有 OCR 识别出的文字作为查询参数发往 `translate.googleapis.com`；图片、文件名、站点和作品信息不发送。设备端完成检测、OCR、擦除与排字。界面面板与设置页都有同样的说明。
+- 模型下载只访问 Hugging Face 的固定地址，不附带账号或阅读信息。
+- 诊断事件名 `comic_translate`（`event` 白名单格式 `^[a-z][a-z_]{0,31}$`），由 `ComicTranslateSession` 通过 `AppLog.error` 写入，字段仅有错误代码（`UNSUPPORTED`、`CONFIG`、`NETWORK`、`PARSE`、`UNKNOWN`）、翻译请求失败时的 HTTP 状态、固定的应用文案键，以及内存不足时的 `reason=LOW_MEMORY`。不记录 OCR 文字、译文、URL 或路径；Kotlin 侧的错误消息也是固定文案，不含这些内容。取消不记录。
+
+### 验证命令
+
+`test/` 不入库，下列测试在本机 `test/` 下，换机器需重建：
+
+```powershell
+.\tools\check.ps1                                  # 文案、样式、analyze、format、官方插件离线校验
+flutter test test\comic_translate                  # Dart 层：缓存、LRU、下载器、队列、Google 引擎、ParkImage、设置
+flutter test test\comic_translate_ui               # 面板、设置页、角标、ReaderImage、页面菜单
+$env:JAVA_HOME='<JDK 21 目录>'
+.\android\gradlew.bat -p test\comic_jvm test --console=plain   # Kotlin 核心的 JVM 测试
+```
+
+- `test/comic_jvm` 是只在 JVM 上编译核心的独立 Gradle 工程：Kotlin JVM、`com.microsoft.onnxruntime:onnxruntime:1.22.0`、JUnit 4，`kotlin.srcDir` 指向 `comic/core/`（不复制源码），真实模型放在 `test/comic_jvm/models/`，样张放在 `test/comic_jvm/sample/`。测试包括模型形状、完整流水线、取消与并发 `release()`、对 `RegionCodec` 的敌意输入。可选的 `parity.py` 用 Python `onnxruntime` 对比张量与文本（需 Python 虚拟环境，同样在 `test/` 下）。
+- 发版前构建三个 ABI 的 release 包，核对 `libonnxruntime.so` 的 16 KB 对齐：`zipalign -c -P 16 -v 4 <apk>`，并确认合并后的清单没有新增权限、provider 或组件，混淆映射里 `ai.onnxruntime.*` 未被改名（`android/app/proguard-rules.pro` 保留该包）。ONNX Runtime 使 APK 约增加 12.9 MiB（armeabi-v7a）至 21.2 MiB（x86_64），arm64-v8a 约 17.7 MiB。
+- `libonnxruntime.so` 以未压缩形式存放；`minSdk` 保持 24。
+
+### 验证边界
+
+截至引入该功能的提交，没有在真机或模拟器上运行过：Flutter 与 Kotlin 之间的真实通道、ONNX Runtime 在 ART 与 ARM 上的加载与耗时、`onTrimMemory` 与引擎销毁时的行为、`AndroidTextPainter`（`StaticLayout`）的实际排字、动图与旋转图的检测、真实 OOM、手机上对约 152 MB 模型做 SHA-256 的耗时，以及完整的“打开阅读器、翻译、换章、退出”流程。已验证的是：JVM 上的流水线（样张是西方漫画，横排、白色气泡，没有竖排日文漫画、自由文字覆盖在画面上或拟声词）、Dart 层与界面组件测试、三个 ABI 的 release 构建。Google 翻译只用模拟响应测试过；一次实时检查中编号行在多种语言下保留，另一次请求遇到 HTTP 429。
+
+### 第二阶段（未做）
+
+- 中文、韩文：需要开放语言的 OCR（计划用 PP-OCR 的 ONNX 模型）；目前 `Lang` 只有 `JA`。
+- 本地大语言模型翻译引擎，以及 `openai`、ML Kit 引擎（`PageTranslator` 接口已预留，当前只有 `google`）。
+- 拟声词的翻译与重绘。
+- 条漫长图的分块处理。
+- “翻译整章”。
+- 分格切割以改善阅读顺序。
 
 ## 检查与验证
 
@@ -240,7 +339,7 @@ GitHub Release 正文就是应用内“发现软件新版本”对话框里的�
 
 ### 许可
 
-项目采用 `AGPL-3.0-only`，全文见 [LICENSE](../LICENSE)。发布包内置项目、Telegram 与 EhTagTranslation 的第三方许可，可在“我的 → 关于 → 开源许可证”查看；分发时同时提供对应源码与第三方声明，入口见 [许可目录](licenses/README.md)。
+项目采用 `AGPL-3.0-only`，全文见 [LICENSE](../LICENSE)。发布包内置项目、Telegram 与 EhTagTranslation 的第三方许可，可在“我的 → 关于 → 开源许可证”查看；分发时同时提供对应源码与第三方声明，入口见 [许可目录](licenses/README.md)。漫画页翻译的声明（Panelglass 衍生的 Kotlin 代码、按需下载的模型、ONNX Runtime）在 [COMIC_TRANSLATE.md](licenses/COMIC_TRANSLATE.md)，Apache-2.0 全文在 [Apache-2.0.txt](licenses/Apache-2.0.txt)。`docs/licenses/` 整个目录随包打包，但许可页只列出 `lib/main.dart` 中 `LicenseRegistry` 登记的条目；新增许可文件必须同时在那里登记，否则不会显示。
 
 ## 术语
 
