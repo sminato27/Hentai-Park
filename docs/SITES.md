@@ -1,4 +1,4 @@
-[简体中文](SITES.md) · [繁體中文](i18n/zh-Hant/SITES.md) · [English](i18n/en/SITES.md) · [日本語](i18n/ja/SITES.md) · [한국어](i18n/ko/SITES.md) · [Español](i18n/es/SITES.md) · [Русский](i18n/ru/SITES.md) · [العربية](i18n/ar/SITES.md)
+[简体中文](SITES.md) · [繁體中文](i18n/zh-Hant/SITES.md) · [English](i18n/en/SITES.md) · [日本語](i18n/ja/SITES.md) · [한국어](i18n/ko/SITES.md) · [Español](i18n/es/SITES.md) · [Português (Brasil)](i18n/pt/SITES.md) · [Русский](i18n/ru/SITES.md) · [العربية](i18n/ar/SITES.md)
 
 # 支持的站点与服务
 

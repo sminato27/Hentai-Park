@@ -1,4 +1,4 @@
-[简体中文](../../SITES.md) · [繁體中文](../zh-Hant/SITES.md) · [English](../en/SITES.md) · [日本語](SITES.md) · [한국어](../ko/SITES.md) · [Español](../es/SITES.md) · [Русский](../ru/SITES.md) · [العربية](../ar/SITES.md)
+[简体中文](../../SITES.md) · [繁體中文](../zh-Hant/SITES.md) · [English](../en/SITES.md) · [日本語](SITES.md) · [한국어](../ko/SITES.md) · [Español](../es/SITES.md) · [Português (Brasil)](../pt/SITES.md) · [Русский](../ru/SITES.md) · [العربية](../ar/SITES.md)
 
 # 対応サイトとサービス
 
