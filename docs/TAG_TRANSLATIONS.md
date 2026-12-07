@@ -2,7 +2,7 @@
 
 词包源数据位于 `assets/tag_translations/`。以下命令在仓库根目录运行。
 
-目录按站点、语言排列：`<source>/<locale>.json`。当前只提供有明确来源或实际审校译文的简体中文包；缺少站点依据的外语模板和只有原文占位的包不分发。所有站点词包均有范围限制，不承诺全站自由标签覆盖。界面语言 `pt` 暂无任何词包，标签显示原文。
+目录按站点、语言排列：`<source>/<locale>.json`。当前只提供有明确来源或实际审校译文的简体中文包；缺少站点依据的外语模板和只有原文占位的包不分发。所有站点词包均有范围限制，不承诺全站自由标签覆盖。界面语言 `pt` 与其他非简体中文语言一样暂无词包，标签显示原文，未命中的标签可由内容翻译交给机器翻译。
 
 E-Hentai 名称列来自 [EhTagTranslation/Database](https://github.com/EhTagTranslation/Database) 固定提交 `f8dab51172abe1355d16b2d7bbe16a36e1af3470`，提取 44,588 个命名空间名称，许可证为 [CC-BY-NC-SA-3.0-CN](licenses/ehtagtranslation.txt)，署名归 EhTagTranslation 全体编辑者。不复制描述、示例图片或 Wiki 内容。nhentai 根据实际命名空间映射，歧义名称不合并。使用第三方译文的词包遵守对应署名、非商业及相同方式共享条款。
 

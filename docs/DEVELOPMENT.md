@@ -57,7 +57,7 @@ node tools/platform_build.mjs package ios arm64
 
 iOS 下载通过有限的 `beginBackgroundTask` 延长收尾时间，到期通知 Dart 取消任务并保留断点；不声明无限后台传输。订阅使用 `BGAppRefreshTask`：主引擎存在时在原生任务时限内暂时允许后台请求，等待订阅检查结束才报告完成，到期取消本次检查；无主引擎时启动 `subscriptionBackgroundMain`。前台初始化前等待后台取消、写盘和数据库关闭，避免并发写会话与配置。系统调度不保证频率；仍需真机验证冷启动、恢复、超时与强制退出行为。
 
-应用锁复用 `local_auth`，iOS 只遮盖任务快照，不宣称防截屏；系统通知使用 `flutter_local_notifications`，权限由明确用户操作请求。音声使用系统音频会话及锁屏播放控制；不向锁屏展示作品标题。权限说明目前只有八种语言的 `.lproj`（`developmentRegion` 为 `en`），系统权限提示跟随系统语言而非应用界面语言，系统为葡萄牙语时使用英文文本；酒馆密钥通过钥匙串保存。iOS 不使用 Android 原生媒体封装，HLS 下载保留经校验的播放清单和分段。原生播放器只访问带随机令牌的本地媒体会话，ATS 的 HTTP 例外仅允许 `127.0.0.1`，远端 TLS 校验保持开启。
+应用锁复用 `local_auth`，iOS 只遮盖任务快照，不宣称防截屏；系统通知使用 `flutter_local_notifications`，权限由明确用户操作请求。音声使用系统音频会话及锁屏播放控制；不向锁屏展示作品标题。权限说明目前有九种语言的 `.lproj`（含 `pt`，`developmentRegion` 为 `en`），系统权限提示跟随系统语言而非应用界面语言；酒馆密钥通过钥匙串保存。iOS 不使用 Android 原生媒体封装，HLS 下载保留经校验的播放清单和分段。原生播放器只访问带随机令牌的本地媒体会话，ATS 的 HTTP 例外仅允许 `127.0.0.1`，远端 TLS 校验保持开启。
 
 标签译文的数据来源、许可、词包格式及重建步骤见[词包维护说明](TAG_TRANSLATIONS.md)。
 
@@ -178,7 +178,7 @@ Flutter 不在 PATH 上时传入完整路径：`.\tools\check.ps1 -FlutterComman
 
 修改公共契约 `assets/public-contract.json` 后，单独运行 `pnpm --dir clients/web run contract:generate`，同步生成 Dart 和 TypeScript 定义。
 
-界面语言 `pt` 的内容是巴西葡萄牙语（显示名“Português (Brasil)”），`pt-BR`、`pt-PT` 等系统语言都解析为 `pt`。合并上游后，`zh-Hans.json` 新增的键会让 `node tools/check_localizations.mjs` 与 `node clients/windows/scripts/check-localizations.mjs` 列出 `pt` 缺少的译文，只需翻译这些差异。运行时 Flutter 缺少的键回落到 `en`。`pt` 暂无 iOS `.lproj`、标签词包、世界书术语包和 README 译本。
+界面语言 `pt` 的内容是巴西葡萄牙语（显示名“Português (Brasil)”），`pt-BR`、`pt-PT` 等系统语言都解析为 `pt`。合并上游后，`zh-Hans.json` 新增的键会让 `node tools/check_localizations.mjs` 与 `node clients/windows/scripts/check-localizations.mjs` 列出 `pt` 缺少的译文，只需翻译这些差异。运行时 Flutter 缺少的键回落到 `en`。`pt` 已有 iOS `.lproj`、世界书术语包和 `docs/i18n/pt/` 译本（README、PLATFORMS、DIAGNOSTICS、SITES；`SOURCE_API.md` 暂未翻译，阅读英文版）。`pt` 暂无标签词包，与其他非简体中文界面语言一致。
 
 - 所有测试、复现脚本、夹具和测试产物统一放在仓库根目录的 `test/`，由 `.gitignore` 排除。
 - 公开内容只使用占位符和演示数据，不提交本机配置、签名私钥、真实账号或会话、用户备份、抓包及原始日志。站点会话提取过程与逆向调试记录不作为公开协议文档。反馈使用应用导出的脱敏报告；Git 忽略规则不能替代提交和发布附件检查。若凭据已公开，先撤销或轮换，再清理文件与历史引用。
@@ -347,7 +347,7 @@ iOS 签名由 `tools/ios_signing.py` 在临时钥匙串中完成，团队、Bund
 - 世界书按每本的扫描深度、Token 预算和递归开关处理，递归最多 32 轮；实现常驻、关键词、Unicode 整词、次关键词逻辑、概率与优先级，以及角色设定前后位置。未支持扩展检测后提示，原文件不变。概率每轮对每条只抽取一次。
 - 世界书术语包使用独立的 `worldbook-terms` 词包格式，只为普通关键词提供当前界面语言的译名别名；原关键词、正文、正则和通配符始终保留，匹配时原词与译名均按原有大小写和整词规则检查。术语包在启动时按语言加载，缺失或校验失败时自动回退原始关键词，不改变导入文件。
   词包最小结构为 `{"schema":2,"type":"worldbook-terms","locale":"zh-Hans","version":"1.0.0","terms":{"magic":{"translation":"魔法","aliases":["magic","魔力"]}}}`；单包上限 8 MiB、术语 100000 条、每个术语译名 16 个。键只允许普通单行关键词，固定译名用于术语保护和恢复，译名别名用于触发匹配；机器翻译只补全正文，不参与搜索替换或原始世界书导出。正文翻译复用 `ContentTranslationQueue` 的去重、限流和内存缓存，按 1000 字符分段；关闭自动内容翻译时仍应用固定术语译名，机器翻译失败则保留原文。
-- 官方世界书术语包目前覆盖 `zh-Hans`、`zh-Hant`、`ja`、`ko`、`en`、`es`、`ru`、`ar`，通用术语来自 EhTagTranslation 的已审校标签，并补充公开英文世界书 Eldoria 的专有名词和常用词；生成脚本为 `tools/build_worldbook_terms.mjs`，仅纳入通用标签命名空间，排除作者、角色和社团名以避免误匹配。
+- 官方世界书术语包目前覆盖 `zh-Hans`、`zh-Hant`、`ja`、`ko`、`en`、`es`、`pt`、`ru`、`ar`，通用术语来自 EhTagTranslation 的已审校标签，并补充公开英文世界书 Eldoria 的专有名词和常用词；生成脚本为 `tools/build_worldbook_terms.mjs`，仅纳入通用标签命名空间，排除作者、角色和社团名以避免误匹配。非中文、非英文的译名由 Google 机器翻译得到，作品名等专名可能误译；只重新生成某个语言时设置 `ONLY_LOCALES`（如 `$env:ONLY_LOCALES='pt'`），否则会重新生成并改写全部语言文件。
 - 资源导入上限 12 MiB；会话文件上限 32 MiB，采用备份的资源与会话结构，导入先校验、再事务合并并重映射冲突。导出包含引用的角色资源、世界书及会话快照，密钥和服务配置不在文件中。Markdown 不执行 HTML／脚本，也不自动请求外部图片。
 - 酒馆编辑器以深拷贝保留资源 JSON，保存时只改写标准角色卡字段、开场白、内嵌世界书及世界书条目与触发规则，未识别字段继续写回原资源。Web 端编辑使用资源版本号执行乐观并发校验，冲突时保留当前内容并要求重新读取。
 - 资源编辑草稿保存在 Flutter 本机数据库或 Web 浏览器的 IndexedDB 中，随同一资源版本重新打开；无痕编辑不自动落盘。草稿独立于正式资源与备份，保存完成后清除对应草稿。
