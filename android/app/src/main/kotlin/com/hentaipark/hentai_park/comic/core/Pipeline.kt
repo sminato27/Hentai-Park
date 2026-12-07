@@ -103,6 +103,7 @@ class ComicPipeline(
             } catch (e: ComicException) {
                 throw e
             } catch (e: Exception) {
+                if (ComicException.isMemoryFailure(e)) throw ComicException(ComicException.OOM, "out of memory", cause = e)
                 throw ComicException(ComicException.OCR_FAILED, "ocr failed", cause = e)
             }
             val text = read?.text?.trim().orEmpty()

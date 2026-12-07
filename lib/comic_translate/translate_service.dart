@@ -280,7 +280,12 @@ class ComicTranslateService {
             );
       onProgress?.call(ComicStage.translate, regions.length, regions.length);
       check();
-      final out = output = await cache.renderOutput(renderKey, jobId);
+      // A page whose OCR was cut short by the time budget is shown but never
+      // cached, so the next open (or a redo) analyses it again.
+      final partial = analysis.ocrBudgetExceeded;
+      final out = output = partial
+          ? File(p.join(work.path, '$jobId.out.jpg'))
+          : await cache.renderOutput(renderKey, jobId);
       await _native(
         priority,
         cancelToken,
@@ -298,6 +303,10 @@ class ComicTranslateService {
         ),
       );
       check();
+      if (partial) {
+        output = null; // kept under work/, purged on the next first use
+        return out;
+      }
       final file = await cache.commitRender(renderKey, out, translations);
       output = null;
       unawaited(cache.trim().catchError((Object _) {}));

@@ -169,10 +169,10 @@ iOS 下载通过有限的 `beginBackgroundTask` 延长收尾时间，到期通�
 ### 流程
 
 1. `ComicTranslateSession`（`lib/comic_translate/session.dart`）在用户第一次使用翻译入口（工具栏按钮、页面菜单）时才创建；若 `comicTranslateAuto` 为真且模型已就绪，则打开阅读器时创建。它对当前页及其后最多 2 页自动排队，也可对单页手动翻译。
-2. 队列（`translate_queue.dart`）按到当前可见页的距离排序，向前的页优先，最多 2 页同时进行；原生阶段在服务内串行（并发 1），网络请求不占该额度。离开阅读器取消排队并释放原生会话。
+2. 队列（`translate_queue.dart`）按到当前可见页的距离排序，向前的页优先，最多 2 页同时进行；原生阶段在服务内串行（并发 1），网络请求不占该额度。离开阅读器取消排队；最后一个翻译会话关闭后才释放原生会话。
 3. 页面字节取自 `ParkImage.pristineBytes()`，即解扰之后、裁剪之前的原图；以此字节的 SHA-256 参与缓存键。字节写入 `AppPaths.cache/comic_translate/work/` 供原生读取。
-4. `analyze`：Kotlin 一次解码（最长 20 MP），检测气泡与文字，对日文用 manga-ocr 识别，返回区域列表。结果以 JSON 写入缓存；换目标语言或引擎时复用，不重复 OCR。
-5. 翻译：只把可读且非拟声词的区域文本交给 `PageTranslator`。内置引擎 `GooglePageTranslator` 复用 `Translator` 的 Google 请求，每页一次请求（`[n]` 编号行，超过 1500 字符分批），回包编号对不上时退回逐气泡请求；HTTP 429 等待 30 秒。
+4. `analyze`：Kotlin 一次解码（最长 20 MP），检测气泡与文字，对日文用 manga-ocr 识别，返回区域列表。结果以 JSON 写入缓存；换目标语言或引擎时复用，不重复 OCR。每页最多对 60 个识别目标做 OCR，总耗时上限 90 秒；超出的目标以 `UNREADABLE` 区域返回且不翻译，统计字段含 `ocrSkippedLimit`、`ocrSkippedBudget`、`ocrBudgetExceeded`、`unreadable`。因超时而不完整的分析（`ocrBudgetExceeded`）不写入缓存，其译图只显示、不入缓存（放在 `work/`，下次进程首次使用时清理），下次打开会重新分析。
+5. 翻译：只把可读且非拟声词的区域文本交给 `PageTranslator`。内置引擎 `GooglePageTranslator` 复用 `Translator` 的 Google 请求，每页一次请求（`[n]` 编号行，超过 500 字符分批；服务端返回 HTTP 400 或 414 时对该批退回逐气泡请求），回包编号对不上时退回逐气泡请求；HTTP 429 等待 30 秒。
 6. `render`：Kotlin 擦除原文并用系统 `Typeface.SANS_SERIF` 排入译文，输出 JPEG（质量 92）。Dart 原子改名到缓存，并把路径作为 `ParkImage.translatedPath` 交给阅读器显示。译图读取或解码失败时只删除该译图，回退显示原图，不使原图缓存失效。保存与分享译图时使用译后的 JPEG。
 
 拟声词（SFX）保持原样，不擦除也不翻译。
@@ -191,14 +191,14 @@ iOS 下载通过有限的 `beginBackgroundTask` 延长收尾时间，到期通�
 
 原生到 Dart 只有 `progress` 事件（`decode`、`detect`、`ocr`、`render`），错误经 `PlatformException.code` 返回：`BAD_ARGUMENT`、`NOT_READY`、`TOO_LARGE`、`DECODE_FAILED`、`UNSUPPORTED`、`OOM`、`CANCELLED`、`MODEL_INVALID`、`OCR_FAILED`、`INTERNAL`。图片与输出路径必须在 `cacheDir`、`filesDir` 或 `noBackupFilesDir` 之内（按规范路径校验）；区域列表同样视为不可信输入，缓存中读回的区域也经过校验。
 
-一个名为 `park-comic` 的工作线程串行执行所有任务并独占 ONNX 会话。会话只在该线程上关闭，绝不在运行中或主线程关闭：`onTrimMemory`（`TRIM_MEMORY_RUNNING_LOW` 及更严重，含应用进入后台）、`release` 与 `cleanUpFlutterEngine` 只发出取消信号并把关闭排到队尾。因此应用进入后台会取消正在翻译的页面，Dart 收到 `CANCELLED`。`OrtEnvironment` 是进程内单例，从不关闭。
+一个名为 `park-comic` 的工作线程串行执行所有任务并独占 ONNX 会话。会话只在该线程上关闭，绝不在运行中或主线程关闭：`onTrimMemory`（`TRIM_MEMORY_RUNNING_LOW` 及更严重，含应用进入后台）、`release` 与 `cleanUpFlutterEngine` 只发出取消信号并把关闭排到队尾。因此应用进入后台会取消正在翻译的页面，Dart 收到 `CANCELLED`；若该页不是 Dart 自己取消的，会话把它重新排队，最多 2 次，仍被取消则显示“翻译被系统中断，请稍后重试”。`OrtEnvironment` 是进程内单例，从不关闭。
 
 ### 模型
 
 - 位置：`noBackupFilesDir/comic/models`。因不在 Auto Backup 范围，且四个文件合计约 152 MB，超过 25 MB 的备份额度，所以模型不进入系统备份，也不进入 `.parkbak`。
 - 来源、提交、大小与 SHA-256 固定在 `lib/comic_translate/model_catalog.dart`，Kotlin 侧在 `comic/core/ModelPaths.kt` 保存同一份；两处与 [COMIC_TRANSLATE.md](licenses/COMIC_TRANSLATE.md#下载的模型) 必须一致，改动时同时更新。
 - 下载由 Dart 的 `ComicModelDownloader` 完成：`.part` 文件、`Range` 续传、边下边算 SHA-256、校验后原子改名。主机限 `huggingface.co`、`*.huggingface.co`、`*.hf.co`，仅 HTTPS、无凭据、最多 5 次重定向；遵循 `downloadWifiOnly` 与代理设置，并复用 `BackgroundDownloads` 的前台服务。没有改动 `lib/game/downloads.dart`。
-- Kotlin 在第一次 `analyze` 时（每个进程每个文件一次）校验大小与完整 SHA-256，之后按路径、大小和修改时间记忆结果；校验失败返回 `MODEL_INVALID`，Dart 把模型标为需重新下载，不自动删除文件。
+- Kotlin 在第一次 `analyze` 时（每个进程每个文件一次）校验大小与完整 SHA-256，之后按路径、大小和修改时间记忆结果；校验失败返回 `MODEL_INVALID`，Dart 把模型标为需重新下载，不自动删除文件。校验通过后 ONNX 加载失败只返回 `INTERNAL`（内存不足时返回 `OOM`），不会触发重新下载。
 - 删除模型在阅读器翻译面板、设置的“漫画翻译”页或“存储”页。
 
 ### 缓存
